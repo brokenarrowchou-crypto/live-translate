@@ -767,18 +767,22 @@ ${text}`;
       const msg = '這台裝置（手機／平板）的瀏覽器不支援擷取分頁或系統聲音。請改用電腦版 Chrome；手機上可用「🎬 影片 → 本機檔案」，或「🎙 開始收音」讓麥克風聽外放的聲音。';
       setSt('⚠ ' + msg); toast(msg); return;
     }
+    let capCtl = null;
+    try { if (!opts.thisTab && window.CaptureController){ capCtl = new CaptureController(); } } catch(_){ capCtl = null; }
     if (!st) try {
-      st = await navigator.mediaDevices.getDisplayMedia(opts.thisTab && $('capSel').value === 'screen'
+      st = await navigator.mediaDevices.getDisplayMedia(Object.assign(capCtl ? {controller: capCtl} : {}, opts.thisTab && $('capSel').value === 'screen'
         ? {video:{displaySurface:'monitor'}, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'include', monitorTypeSurfaces:'include'}
         : opts.thisTab
         ? {video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, preferCurrentTab:true, selfBrowserSurface:'include'}
-        : {video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'exclude'});
+        : {video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'exclude'}));
     } catch(e){ toast('已取消分享'); try{ meetCtx && meetCtx.close(); }catch(_){} meetCtx = null; return; }
+    try { capCtl && capCtl.setFocusBehavior && capCtl.setFocusBehavior('no-focus-change'); } catch(_){}   // 分享後留在翻譯頁，不跳去會議視窗
     if (!st.getAudioTracks().length){
       st.getTracks().forEach(t => t.stop()); try{ meetCtx && meetCtx.close(); }catch(_){} meetCtx = null;
       setSt('⚠ 沒有擷取到聲音：YouTube 請選該分頁並勾選「同時分享分頁音訊」；會議 app 請選整個螢幕並勾選「分享系統音訊」'); toast('請重新按「會議／影片」，記得勾選分享音訊'); return;
     }
     meetStream = st; meetOn = true; updMeet();
+    if (!opts.stream && !opts.thisTab && st.getVideoTracks().length) showMeetVideo(st);
     st.getVideoTracks().forEach(t => t.onended = stopMeeting);
     st.getAudioTracks()[0].onended = stopMeeting;
     getWorker().postMessage({type:'load', model: $('wModel').value});
@@ -825,6 +829,7 @@ ${text}`;
   }
   function stopMeeting(){
     if (!meetOn) return;
+    if (vid && vid.kind === 'meet') setTimeout(() => closeVideo(), 0);
     meetOn = false; clearInterval(meetTick);
     try { meetNode && meetNode.disconnect(); meetCtx && meetCtx.close(); } catch(e){}
     if (!meetStream || !meetStream.__fromVideo) meetStream && meetStream.getTracks().forEach(t => t.stop());
@@ -977,9 +982,19 @@ ${text}`;
     box.appendChild(node); slideHost.appendChild(box); $('slNum').textContent = '影片';
     return box;
   }
+  // 線上會議：把分享的會議分頁／視窗畫面直接放進左邊頁框（只看不點；會議操作請回會議視窗）
+  function showMeetVideo(st){
+    const v = document.createElement('video');
+    v.muted = true; v.autoplay = true; v.playsInline = true;
+    v.srcObject = new MediaStream(st.getVideoTracks());
+    v.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000';
+    showInPane(v); vid = {kind:'meet'}; $('slNum').textContent = '會議';
+    v.play().catch(() => {});
+    toast('會議畫面已放進左邊頁框；會議視窗可以縮到最小，聲音照樣擷取');
+  }
   function closeVideo(keepSplit){
     if (!vid) return;
-    if (meetOn && (vid.kind === 'yt' || (meetStream && meetStream.__fromVideo))) stopMeeting();
+    if (meetOn && (vid.kind === 'yt' || vid.kind === 'meet' || (meetStream && meetStream.__fromVideo))) stopMeeting();
     try { vid.player && vid.player.destroy && vid.player.destroy(); } catch(e){}
     if (vid.url) URL.revokeObjectURL(vid.url);
     vid = null; capPaused = false;
