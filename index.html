@@ -170,6 +170,7 @@
 <div id="keyBox">
   <span>Anthropic API key：</span><input id="key" type="password" placeholder="sk-ant-…（只存在這台電腦的瀏覽器裡）">
   <select id="model"><option value="claude-haiku-5-5">Haiku（最快）</option><option value="claude-sonnet-5-5">Sonnet（較準）</option></select>
+  <select id="domain" title="領域：決定哪些專有名詞保留英文、用哪個領域的用語"><option value="medical">領域：醫學</option><option value="finance">領域：財經</option><option value="tech">領域：科技／資訊</option><option value="law">領域：法律</option><option value="art">領域：藝術／人文</option><option value="general">領域：一般</option></select>
   <input id="topic" placeholder="演講主題（選填，例：OIC、ketamine）" style="min-width:200px">
   <button id="keySave">儲存</button>
   <span style="margin-left:12px">網頁影片取聲：</span><select id="capSel"><option value="tab">只分享這個分頁</option><option value="screen">分享整個螢幕（提示可縮小）</option></select><span style="margin-left:12px">線上會議辨識：</span><select id="wModel"><option value="onnx-community/whisper-base">Whisper base（約 150 MB，快）</option><option value="onnx-community/whisper-small">Whisper small（約 450 MB，較準）</option></select>
@@ -559,17 +560,29 @@ zrender/lib/zrender.js:
     if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
     return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
   }
+  const DOMAINS = {
+    medical: {field:'medical', setting:'an academic medical conference (pain medicine / anesthesiology)', terms:'Keep medical terminology in English: drug names, diseases, anatomy, procedures, receptors, scales, trial names, abbreviations (e.g. ketamine, OIC, PAMORA, radiofrequency ablation, NRS).'},
+    finance: {field:'finance and economics', setting:'a finance / economics / investment meeting', terms:'Keep finance terms in English when that is how professionals say them: tickers, company names, indices, metrics and abbreviations (e.g. EPS, P/E, ROE, EBITDA, ETF, CPI, Fed, guidance, basis points, NVDA, TSMC). Numbers, currencies, percentages and dates must be exact.'},
+    tech: {field:'technology / IT', setting:'a technology / software / AI conference', terms:'Keep technical terms in English: product, company and framework names, programming and AI terms, abbreviations (e.g. API, GPU, LLM, fine-tuning, Kubernetes, latency, deployment, SaaS).'},
+    law: {field:'legal', setting:'a legal / regulatory meeting', terms:'Use precise legal terminology of the target language; keep names of statutes, cases, courts and institutions as commonly cited, and keep English legal terms of art in English when no standard translation exists (e.g. due diligence, force majeure, GDPR, HIPAA).'},
+    art: {field:'arts and humanities', setting:'an arts / culture / humanities lecture', terms:'Keep names of artists, works, movements, schools and places in their commonly used form (add the English or original name when the target-language name is uncommon); keep English art terms in English when that is usual (e.g. installation, curator, Bauhaus, Impressionism).'},
+    general: {field:'everyday', setting:'a general meeting or talk', terms:'Keep proper nouns (people, companies, products, places) in their commonly used form.'}
+  };
+  $('domain').value = LS('lt_domain') || 'medical';
+  $('domain').onchange = e => { LS('lt_domain', e.target.value); const sm = document.querySelector('#fC .fh small'); if (sm) sm.textContent = e.target.value === 'medical' ? '醫學名詞保留英文' : '專有名詞保留英文'; };
+  $('domain').onchange({target: $('domain')});
   async function claudeTranslate(text, onDelta){
     const topic = $('topic').value.trim();
     const prior = ctx.slice(-3).map(c => `SRC: ${c.src}\nOUT: ${c.tr}`).join('\n');
-    const prompt = `You are a live interpreter at an academic medical conference (pain medicine / anesthesiology). Translate the NEW ${srcName()} speech-recognition segment into ${tgtName()}.
+    const D = DOMAINS[$('domain').value] || DOMAINS.medical;
+    const prompt = `You are a live interpreter at ${D.setting}. Translate the NEW ${srcName()} speech-recognition segment into ${tgtName()}.
 Rules:
-- Keep medical terminology in English: drug names, diseases, anatomy, procedures, receptors, scales, trial names, abbreviations (e.g. ketamine, OIC, PAMORA, radiofrequency ablation, NRS). If the speaker said the term in ${srcName()}, write the standard English term.
+- ${D.terms} If the speaker said such a term in ${srcName()}, write the standard English term.
 - Code-switching: speakers of Chinese, Korean, Japanese etc. often drop English words or phrases into their speech (e.g. "這個 project 的 deadline", "Google 的 certification", "meeting 改到 Friday"). Keep every such English word or phrase exactly in English in your output — do not translate it. The speech recognizer may have turned those English words into look-alike characters or transliterations (e.g. 谷歌/咕狗→Google, 迪賴/低賴→deadline, 佩坡→paper, 米聽→meeting, 普簍→project, 凱斯→case): when context shows the speaker clearly said an English word, restore it and write it in English.
 - Everything else: natural, concise subtitle-style ${tgtName()}.
-- The text comes from automatic speech recognition and may contain errors; silently fix obvious ones from medical context.
+- The text comes from automatic speech recognition and may contain errors; silently fix obvious ones from ${D.field} context.
 - Output ONLY the translation, entirely in ${tgtName()}. Never add notes, brackets explaining ASR errors, alternatives, apologies or phrases like "Let me give a cleaner version".
-- If a term is unclear, choose the most plausible medical reading silently; do not invent drug names, numbers or study names that are not supported by the audio text.
+- If a term is unclear, choose the most plausible ${D.field} reading silently; do not invent names, numbers, figures or study names that are not supported by the audio text.
 - The segment may be a fragment of a longer sentence; translate it as a natural fragment.${topic ? `\nLecture topic: ${topic}` : ''}${prior ? `\n\nPrevious segments (context only):\n${prior}` : ''}
 
 NEW segment:
