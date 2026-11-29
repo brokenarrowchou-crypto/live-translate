@@ -136,7 +136,7 @@
 <body>
 <header>
   <div class="grp g-title" data-label=""><h1>即時翻譯 <span id="dir">KO → 繁中</span></h1><div id="status"><span class="dot" id="dot"></span><span id="st">就緒</span></div><span id="recInd" style="display:none;font-size:13px;color:var(--warn)">● 錄音 <span id="recTime">00:00</span></span><button id="cleanBtn">隱藏工具列</button></div>
-  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidBtn" title="貼線上會議連結、YouTube 或選本機影片，畫面放在左邊頁框，同步錄音與翻譯">🎬 線上會議／影片</button><button id="meetBtn" title="擷取其他網頁分頁或應用程式視窗（Meet／Webex app、YouTube 分頁）的畫面與聲音來翻譯">🖥 網頁／視窗</button></div>
+  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidRec" class="primary" title="收音並用 webcam 錄影（可選擇哪台攝影機）">🎥 開始錄影</button><button id="vidBtn" title="貼線上會議連結、YouTube 或選本機影片，畫面放在左邊頁框，同步錄音與翻譯">🎬 線上會議／影片</button><button id="meetBtn" title="擷取其他網頁分頁或應用程式視窗（Meet／Webex app、YouTube 分頁）的畫面與聲音來翻譯">🖥 網頁／視窗</button></div>
   <div class="grp g-lang" data-label="語言"><select id="src">
     <option value="auto">講者：自動判斷</option>
     <option value="ko-KR">講者：한국어</option>
@@ -163,7 +163,7 @@
     <option value="off">斷句：關閉</option>
   </select></div>
   <div class="brk"></div>
-  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" title="同步存檔：錄音或錄影整個翻譯頁面"><option value="audio">🎙 錄音</option><option value="video">🎥 錄影</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
+  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
   <div class="grp g-content" data-label="內容"><button id="slideBtn">📊 載入簡報</button><input id="slideFile" type="file" accept=".pptx,.pdf" hidden><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
   <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
 </header>
@@ -673,7 +673,14 @@ ${text}`;
     audioFromStream = !!stream;
     try {
       media = stream || await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:true}});
-      if ($('recSel').value === 'video' && window.MediaRecorder){
+      const cs = recModeNow === 'cam' && camReady ? await camReady : null;
+      if (cs && cs.getVideoTracks().length && window.MediaRecorder){
+        // webcam 錄影：畫面＝選定的攝影機，聲音＝麥克風／會議
+        const recStream = new MediaStream([...cs.getVideoTracks(), ...media.getAudioTracks()]);
+        const vtype = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+        audioExt = vtype.includes('mp4') ? 'mp4' : 'webm';
+        mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:2000000, audioBitsPerSecond:64000} : undefined);
+      } else if ($('recSel').value === 'video' && window.MediaRecorder){
         // 錄影：畫面＝這個翻譯頁（含左邊頁框與字幕），聲音＝講者／會議
         const recStream = new MediaStream([pageCanvasTrack(), ...media.getAudioTracks()]);
         const vtype = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
@@ -706,14 +713,17 @@ ${text}`;
     draw(); clearInterval(pgTimer); pgTimer = setInterval(draw, 1000 / 15);
     return pgCanvas.captureStream(15).getVideoTracks()[0];
   }
+  let pgPending = null;
   async function grabPage(){
-    try {
+    if (pgVideo) return true;
+    if (pgPending) return pgPending;
+    return pgPending = (async () => { try {
       pgStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15}, audio:false, preferCurrentTab:true, selfBrowserSurface:'include'});
       pgVideo = document.createElement('video'); pgVideo.muted = true; pgVideo.srcObject = pgStream; await pgVideo.play().catch(() => {});
       pgStream.getVideoTracks()[0].onended = () => { pgVideo = null; toast('已停止錄下畫面（聲音仍繼續錄）'); };
       pgBtn && pgBtn.remove(); pgBtn = null; toast('開始錄影：整個翻譯頁面＋聲音');
       return true;
-    } catch(e){ return false; }
+    } catch(e){ return false; } finally { pgPending = null; } })();
   }
   async function askPageCapture(){
     if (await grabPage()) return;
@@ -725,17 +735,71 @@ ${text}`;
   }
   function stopPageCapture(){
     clearInterval(pgTimer); pgTimer = null; pgStream && pgStream.getTracks().forEach(t => t.stop());
-    pgStream = null; pgVideo = null; pgCanvas = null; pgBtn && pgBtn.remove(); pgBtn = null;
+    pgStream = null; pgVideo = null; pgCanvas = null; pgBtn && pgBtn.remove(); pgBtn = null; setTimeout(syncRecBtns, 0);
+  }
+  // 兩顆按鈕：開始收音（只錄聲音）／開始錄影（收音＋錄下整個翻譯頁面）
+  let recModeNow = 'audio', camStream = null, camReady = null;
+  function stopCam(){ camStream && camStream.getTracks().forEach(t => t.stop()); camStream = null; camReady = null; recModeNow = 'audio'; $('camPrev') && $('camPrev').remove(); setTimeout(syncRecBtns, 0); }
+  function showCamPreview(st){
+    $('camPrev') && $('camPrev').remove();
+    const w = document.createElement('div'); w.id = 'camPrev';
+    w.style.cssText = 'position:fixed;left:12px;bottom:54px;width:220px;z-index:30;border:2px solid #e5484d;border-radius:10px;overflow:hidden;background:#000;box-shadow:0 4px 16px #0008';
+    w.innerHTML = '<div style="position:absolute;left:6px;top:4px;font-size:11px;color:#fff;background:#e5484dcc;padding:1px 6px;border-radius:6px">● REC</div><button title="隱藏預覽（仍繼續錄影）" style="position:absolute;right:4px;top:4px;padding:0 6px;font-size:12px;background:#0008;border:none;color:#fff">✕</button>';
+    const v = document.createElement('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.srcObject = st; v.style.cssText = 'width:100%;display:block';
+    w.prepend(v); w.querySelector('button').onclick = () => { w.style.display = 'none'; toast('預覽已隱藏，錄影仍在進行'); };
+    document.body.appendChild(w); v.play().catch(() => {});
+  }
+  // 選擇攝影機的視窗
+  async function pickCamera(){
+    let cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (!cams.length){ toast('找不到攝影機'); return null; }
+    if (!cams[0].label){ try { const t = await navigator.mediaDevices.getUserMedia({video:true}); t.getTracks().forEach(x => x.stop()); } catch(e){ toast('攝影機未授權：點網址列左側圖示允許攝影機'); return null; }
+      cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); }
+    return new Promise(res => {
+      const w = document.createElement('div');
+      w.style.cssText = 'position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:center;justify-content:center';
+      w.innerHTML = `<div style="width:min(520px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;font-size:14px">
+        <b style="font-size:16px">🎥 選擇要錄影的攝影機</b>
+        <select id="camSel" style="font:inherit;padding:8px">${cams.map((c, i) => `<option value="${c.deviceId}">${(c.label || '攝影機 ' + (i + 1)).replace(/</g, '&lt;')}</option>`).join('')}</select>
+        <video id="camTest" muted autoplay playsinline style="width:100%;background:#000;border-radius:8px;aspect-ratio:16/9"></video>
+        <div style="color:var(--muted);font-size:13px">畫面＝這台攝影機，聲音＝麥克風；同時照常辨識與翻譯。</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button id="camNo">取消</button><button id="camYes" class="primary">開始錄影</button></div></div>`;
+      document.body.appendChild(w);
+      const sel = w.querySelector('#camSel'), tv = w.querySelector('#camTest'); let test = null;
+      const last = LS('lt_cam'); if (last && cams.some(c => c.deviceId === last)) sel.value = last;
+      const preview = async () => { test && test.getTracks().forEach(t => t.stop()); try { test = await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact: sel.value}}}); tv.srcObject = test; } catch(e){ tv.srcObject = null; } };
+      sel.onchange = preview; preview();
+      const done = v => { test && test.getTracks().forEach(t => t.stop()); w.remove(); res(v); };
+      w.querySelector('#camNo').onclick = () => done(null);
+      w.querySelector('#camYes').onclick = () => { LS('lt_cam', sel.value); done(sel.value); };
+    });
+  }
+  $('vidRec').onclick = async () => {
+    if ($('vidRec').classList.contains('on')){ $('mic').onclick(); try { mr && mr.state === 'recording' && mr.pause(); } catch(e){} toast('錄影已暫停；按「繼續錄影」接著錄，按「本課堂結束」存檔'); return; }   // 停止錄影
+    if (camStream && mr && mr.state !== 'inactive'){ try { mr.state === 'paused' && mr.resume(); } catch(e){} recModeNow = 'cam'; $('mic').onclick(); return; }   // 繼續錄影
+    const id = await pickCamera(); if (!id) return;
+    recModeNow = 'cam';
+    camReady = navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:id}, width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:30}}})
+      .then(st => { camStream = st; showCamPreview(st); return st; })
+      .catch(e => { toast('攝影機無法開啟：' + e.message); recModeNow = 'audio'; return new MediaStream(); });
+    $('mic').onclick();
+  };
+  function syncRecBtns(){
+    const mic = $('mic'), vb = $('vidRec'); if (!vb) return;
+    const active = mic.classList.contains('on') && !mic.disabled;
+    if (active && recModeNow === 'cam'){ mic.style.display = 'none'; vb.style.display = ''; vb.disabled = false; vb.classList.add('on'); vb.textContent = '⏹ 停止錄影'; }
+    else if (active){ mic.style.display = ''; vb.style.display = 'none'; }
+    else { mic.style.display = camStream ? 'none' : ''; vb.style.display = ''; vb.classList.remove('on'); vb.textContent = camStream ? '🎥 繼續錄影' : '🎥 開始錄影'; vb.disabled = mic.disabled; vb.title = mic.disabled ? mic.title : '收音並錄下整個翻譯頁面（畫面＋聲音）'; }
   }
   function stopAudio(){
     return new Promise(res => {
       clearInterval(recTimer); $('recInd').style.display = 'none';
       if (!mr || mr.state === 'inactive'){ res(null); return; }
-      mr.onstop = () => { const b = new Blob(chunks, {type: mr.mimeType || 'audio/webm'}); media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); mr = null; media = null; res(b); };
+      mr.onstop = () => { const b = new Blob(chunks, {type: mr.mimeType || 'audio/webm'}); media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); stopCam(); mr = null; media = null; res(b); };
       mr.stop();
     });
   }
-  const updBtn = () => { $('mic').classList.toggle('on', running); $('mic').textContent = running ? '⏹ 停止收音' : '🎙 開始收音'; };
+  const updBtn = () => { $('mic').classList.toggle('on', running); $('mic').textContent = running ? '⏹ 停止收音' : '🎙 開始收音'; syncRecBtns(); };
   $('mic').onclick = () => {
     if (running) return stopRec();
     if (typeof meetOn !== 'undefined' && meetOn && meetFromMic) return stopMeeting();
@@ -926,6 +990,7 @@ ${text}`;
     else if (meetOn){ $('mic').disabled = true; }
     else { $('mic').classList.toggle('on', running); $('mic').textContent = running ? '⏹ 停止收音' : '🎙 開始收音'; }
     const capOn = meetOn && !meetFromMic;
+    setTimeout(syncRecBtns, 0);
     $('meetBtn').classList.toggle('on', capOn); $('meetBtn').textContent = capOn ? '⏹ 停止擷取' : '🖥 網頁／視窗'; $('meetBtn').style.background = capOn ? 'var(--warn)' : ''; };
   $('meetBtn').onclick = () => (meetOn && !meetFromMic) ? stopMeeting() : startMeeting();
 
