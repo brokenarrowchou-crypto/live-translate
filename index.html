@@ -136,7 +136,7 @@
 <body>
 <header>
   <div class="grp g-title" data-label=""><h1>即時翻譯 <span id="dir">KO → 繁中</span></h1><div id="status"><span class="dot" id="dot"></span><span id="st">就緒</span></div><span id="recInd" style="display:none;font-size:13px;color:var(--warn)">● 錄音 <span id="recTime">00:00</span></span><button id="cleanBtn">隱藏工具列</button></div>
-  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidRec" class="primary" title="收音並用 webcam 錄影（可選擇哪台攝影機）">🎥 開始錄影</button><button id="vidBtn" title="貼線上會議連結、YouTube 或選本機影片，畫面放在左邊頁框，同步錄音與翻譯">🎬 線上會議／影片</button><button id="meetBtn" title="擷取其他網頁分頁或應用程式視窗（Meet／Webex app、YouTube 分頁）的畫面與聲音來翻譯">🖥 網頁／視窗</button></div>
+  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidRec" class="primary" title="收音並用 webcam 錄影（可選擇哪台攝影機）">🎥 開始錄影</button><button id="slideBtn">📊 載入簡報</button><input id="slideFile" type="file" accept=".pptx,.pdf" hidden><button id="vidBtn" title="貼線上會議連結、YouTube 或選本機影片，畫面放在左邊頁框，同步錄音與翻譯">🎬 線上會議／影片</button><button id="meetBtn" title="擷取其他網頁分頁或應用程式視窗（Meet／Webex app、YouTube 分頁）的畫面與聲音來翻譯">🖥 網頁／視窗</button></div>
   <div class="grp g-lang" data-label="語言"><select id="src">
     <option value="auto">講者：自動判斷</option>
     <option value="ko-KR">講者：한국어</option>
@@ -164,7 +164,7 @@
   </select></div>
   <div class="brk"></div>
   <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
-  <div class="grp g-content" data-label="內容"><button id="slideBtn">📊 載入簡報</button><input id="slideFile" type="file" accept=".pptx,.pdf" hidden><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
+  <div class="grp g-content" data-label="內容"><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
   <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
 </header>
 <div id="keyBox">
