@@ -488,15 +488,30 @@ zrender/lib/zrender.js:
       all.forEach((e, i) => e.classList.toggle('last2', i >= all.length - 2));
     }
   }
+  // 繁簡＋地區用詞轉換（OpenCC）：台灣用詞（软件→軟體、内存→記憶體）／大陸用詞，對原文與 Google 譯文都套用
+  let occLoading = false; const occCache = {};
+  function loadOCC(){
+    if (window.OpenCC || occLoading) return; occLoading = true;
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js';
+    sc.onerror = () => { occLoading = false; }; document.head.appendChild(sc);
+  }
+  function zhConv(t, code){
+    if (!t || !/^zh/.test(code || '') || !window.OpenCC) return t;
+    const [from, to] = code === 'zh-CN' ? ['twp', 'cn'] : code === 'zh-HK' ? ['cn', 'hk'] : ['cn', 'twp'];
+    try { const k = from + '>' + to; return (occCache[k] ||= OpenCC.Converter({from, to}))(t); } catch(e){ return t; }
+  }
+  const occCheck = () => { if (/^zh/.test($('src').value) || /^zh/.test($('tgt').value)) loadOCC(); };
+  $('src').addEventListener('change', occCheck); $('tgt').addEventListener('change', occCheck); occCheck();
   let carry = '', carryTimer = null;
   async function addFinal(text){
     text = text.trim(); if (!text) return;
+    if (/^zh/.test($('src').value)) text = zhConv(text, $('src').value);
     text = (carry ? carry + ' ' : '') + text; carry = ''; clearTimeout(carryTimer);
     const short = isCJK(text) ? text.replace(/\s/g,'').length < 6 : text.split(/\s+/).length < 4;
     if (short && !/[.?!。？！]$/.test(text)){ carry = text; carryTimer = setTimeout(() => { const c = carry; carry = ''; if (c) addFinal(c + '.'); }, 6000); return; }
     const s = {id:++n, src:text, tr:'', cl:'', t:Date.now(), ms:0, cms:0, eng:'', pz:pausedNow()}; segs.push(s); render(s);
     if (engMode() !== 'claude') (async () => { const a = performance.now();
-      try { s.tr = await translate(text); s.eng = engine; } catch(e){ s.tr = '（翻譯失敗，請確認網路）'; }
+      try { s.tr = zhConv(await translate(text), $('tgt').value); s.eng = engine; } catch(e){ s.tr = '（翻譯失敗，請確認網路）'; }
       s.ms = performance.now() - a; render(s); })();
     if (claudeKey() && engMode() !== 'google') (async () => { const a = performance.now();
       try { s.cl = await claudeTranslate(text, t => { s.cl = t; render(s); }); ctx.push({src:text, tr:s.cl}); if (ctx.length>4) ctx.shift(); }
@@ -518,7 +533,7 @@ zrender/lib/zrender.js:
   const updClaude = () => document.body.classList.toggle('no-claude', !claudeKey());
   updClaude();
   if (!claudeKey()) $('keyBox').classList.add('open');
-  const tgtName = () => ({'zh-TW':'Taiwan Traditional Chinese (台灣繁體中文, Taiwan wording, never Simplified)','zh-HK':'Hong Kong Traditional Chinese (香港繁體中文)','zh-CN':'Simplified Chinese','en':'English','ko':'Korean','ja':'Japanese','vi':'Vietnamese','th':'Thai','id':'Indonesian','es':'Spanish','fr':'French','de':'German'})[$('tgt').value];
+  const tgtName = () => ({'zh-TW':'Taiwan Traditional Chinese (台灣繁體中文). Use Taiwan vocabulary, never mainland terms or Simplified characters: 軟體 not 軟件, 品質 not 質量, 資訊 not 信息, 網路 not 網絡, 影片 not 視頻, 專案 not 項目, 滑鼠 not 鼠標, 計程車 not 出租車, 加護病房 not 重症監護室','zh-HK':'Hong Kong Traditional Chinese (香港繁體中文, Hong Kong wording)','zh-CN':'Simplified Chinese with mainland China vocabulary (软件, 质量, 信息, 网络, 视频, 项目; never Taiwan terms such as 軟體/品質/資訊/網路/影片/專案)','en':'English','ko':'Korean','ja':'Japanese','vi':'Vietnamese','th':'Thai','id':'Indonesian','es':'Spanish','fr':'French','de':'German'})[$('tgt').value];
   const srcName = () => ({'auto':'an automatically detected language (identify it yourself; the speaker may switch languages)','ko-KR':'Korean','en-US':'English','ja-JP':'Japanese','zh-TW':'Chinese (Traditional; speaker from Taiwan / Hong Kong)','zh-CN':'Chinese (Simplified; speaker from mainland China — expect mainland terminology)'})[$('src').value];
   async function claudeCall(prompt, {model, maxTokens = 1000, tools} = {}){
     const body = {model: model || $('model').value, max_tokens: maxTokens, messages: [{role:'user', content: prompt}]};
