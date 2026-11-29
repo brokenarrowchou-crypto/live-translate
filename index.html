@@ -136,7 +136,7 @@
 <body>
 <header>
   <div class="grp g-title" data-label=""><h1>即時翻譯 <span id="dir">KO → 繁中</span></h1><div id="status"><span class="dot" id="dot"></span><span id="st">就緒</span></div><span id="recInd" style="display:none;font-size:13px;color:var(--warn)">● 錄音 <span id="recTime">00:00</span></span><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
-  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidBtn" title="在左邊播放 YouTube 或本機影片，播放時自動錄音與翻譯">🎬 影片</button><button id="meetBtn" title="擷取線上會議（Meet／Webex app）或 YouTube 等影片的聲音來翻譯">🖥 會議／影片</button></div>
+  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidBtn" title="貼線上會議連結、YouTube 或選本機影片，畫面放在左邊頁框，同步錄音與翻譯">🎬 線上會議／影片</button><button id="meetBtn" title="擷取其他網頁分頁或應用程式視窗（Meet／Webex app、YouTube 分頁）的畫面與聲音來翻譯">🖥 網頁／視窗</button></div>
   <div class="grp g-lang" data-label="語言"><select id="src">
     <option value="auto">講者：自動判斷</option>
     <option value="ko-KR">講者：한국어</option>
@@ -191,8 +191,8 @@
         2. 「📊 載入簡報」選 .pdf 或 .pptx（也可直接拖進來）：左邊投影片，右邊翻譯。← → 或簡報筆翻頁，按 H 隱藏工具列。<br>
         3. 「🔑 Claude」貼上 Anthropic API key，就會有 Claude 與 Google 兩個翻譯框；沒填只顯示 Google。<br>
         4. 分頁要保持在前景；收音中斷會自動重新開始。<br>
-        5. 「🎬 影片」：貼 YouTube 網址或選本機影片，影片會出現在左邊頁框；按播放就開始錄音與翻譯，暫停就一起暫停（YouTube 第一次要按一次「允許擷取這個分頁的聲音」）。<br>
-        6. 「🖥 會議／影片」：看 YouTube 時選該影片分頁並勾選「同時分享分頁音訊」；用 Meet／Webex app 開會時選「整個螢幕」並勾選「分享系統音訊」。網站擷取聲音、用瀏覽器內的 Whisper 辨識後翻譯，並同步錄音。第一次會下載 Whisper（可按「🔑 Claude」打開設定列，在「線上會議辨識」預先下載）。<br>
+        5. 「🎬 線上會議／影片」：貼 YouTube 網址或選本機影片，影片會出現在左邊頁框；按播放就開始錄音與翻譯，暫停就一起暫停（YouTube 第一次要按一次「允許擷取這個分頁的聲音」）。<br>
+        6. 「🖥 網頁／視窗」：看 YouTube 時選該影片分頁並勾選「同時分享分頁音訊」；用 Meet／Webex app 開會時選「整個螢幕」並勾選「分享系統音訊」。網站擷取聲音、用瀏覽器內的 Whisper 辨識後翻譯，並同步錄音。第一次會下載 Whisper（可按「🔑 Claude」打開設定列，在「線上會議辨識」預先下載）。<br>
         7. 開始收音時同步錄音；按「🏁 本課堂結束」會自動下載錄音檔與文字稿，檔名為「西元日期_課堂名稱」，沒填課堂名稱則為「日期_時間」。<br>
         8. 「📅 議程」上傳議程 PDF、貼網址或貼文字，網站會依裝置時間自動切到正在進行的場次（同時多場會請你選），🔄 Reload 可依網址抓最新議程。
       </div></main></section>
@@ -201,7 +201,7 @@
 </div>
 <div id="vidPanel" style="display:none;position:fixed;inset:0;z-index:21;background:#000a;align-items:center;justify-content:center">
   <div style="width:min(720px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;font-size:14px">
-    <b>🎬 載入影片到左邊頁框</b>
+    <b>🎬 線上會議／影片：放到左邊頁框</b>
     <div><b>① 網路連結</b>（YouTube、Vimeo，或 .mp4／.webm 影片網址）</div>
     <div style="display:flex;gap:8px"><input id="ytUrl" placeholder="貼上影片網址，例：https://www.youtube.com/watch?v=…" style="flex:1;font:inherit;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:8px"><button id="ytLoad">載入連結</button></div>
     <div><b>② 本機檔案</b>：<input type="file" id="vidFile" accept="video/*,audio/*"></div>
@@ -425,7 +425,7 @@ zrender/lib/zrender.js:
   const updDir = () => { $('dir').textContent = `${short[$('src').value]} → ${$('tgt').value==='zh-TW'?'繁中':short[$('tgt').value]}`; translator=null; };
   $('src').onchange = () => { updDir(); try { localStorage.setItem('lt_src', $('src').value); } catch(e){}
     if (running){ stopRec(); if ($('src').value === 'auto') toast('自動判斷改用 Whisper：請再按一次「開始收音」'); else setTimeout(startRec, 300); }
-    if (typeof meetOn !== 'undefined' && meetOn) setSt(`擷取會議／影片聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true); };
+    if (typeof meetOn !== 'undefined' && meetOn) setSt(`擷取網頁／視窗聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true); };
   $('tgt').onchange = () => { updDir(); try { localStorage.setItem('lt_tgt', $('tgt').value); } catch(e){} toast('之後的句子會翻成：' + $('tgt').options[$('tgt').selectedIndex].text); }; updDir();
 
   // 翻譯引擎與字幕位置（記住選擇）
@@ -849,7 +849,7 @@ ${text}`;
     let st = opts.stream;
     if (!st && !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)){
       try{ meetCtx && meetCtx.close(); }catch(_){} meetCtx = null;
-      const msg = '這台裝置（手機／平板）的瀏覽器不支援擷取分頁或系統聲音。請改用電腦版 Chrome；手機上可用「🎬 影片 → 本機檔案」，或「🎙 開始收音」讓麥克風聽外放的聲音。';
+      const msg = '這台裝置（手機／平板）的瀏覽器不支援擷取分頁或系統聲音。請改用電腦版 Chrome；手機上可用「🎬 線上會議／影片 → 本機檔案」，或「🎙 開始收音」讓麥克風聽外放的聲音。';
       setSt('⚠ ' + msg); toast(msg); return;
     }
     let capCtl = null;
@@ -864,7 +864,7 @@ ${text}`;
     try { capCtl && capCtl.setFocusBehavior && capCtl.setFocusBehavior('no-focus-change'); } catch(_){}   // 分享後留在翻譯頁，不跳去會議視窗
     if (!st.getAudioTracks().length){
       st.getTracks().forEach(t => t.stop()); try{ meetCtx && meetCtx.close(); }catch(_){} meetCtx = null;
-      setSt('⚠ 沒有擷取到聲音：YouTube 請選該分頁並勾選「同時分享分頁音訊」；會議 app 請選整個螢幕並勾選「分享系統音訊」'); toast('請重新按「會議／影片」，記得勾選分享音訊'); return;
+      setSt('⚠ 沒有擷取到聲音：YouTube 請選該分頁並勾選「同時分享分頁音訊」；會議 app 請選整個螢幕並勾選「分享系統音訊」'); toast('請重新按「網頁／視窗」，記得勾選分享音訊'); return;
     }
     meetStream = st; meetOn = true; updMeet();
     if (!opts.stream && !opts.thisTab && st.getVideoTracks().length) showMeetVideo(st);
@@ -909,7 +909,7 @@ ${text}`;
     };
     srcNode.connect(meetNode); meetNode.connect(meetCtx.destination);       // ScriptProcessor 需接到輸出才會運作（輸出為靜音）
     clearInterval(meetTick); meetTick = setInterval(meetStatusLine, 500);
-    setSt(meetFromMic ? `麥克風收音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）` : `擷取會議／影片聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true);
+    setSt(meetFromMic ? `麥克風收音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）` : `擷取網頁／視窗聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true);
     $('pt').textContent = '聆聽會議中…';
   }
   function stopMeeting(){
@@ -919,14 +919,14 @@ ${text}`;
     try { meetNode && meetNode.disconnect(); meetCtx && meetCtx.close(); } catch(e){}
     if (!meetStream || !meetStream.__fromVideo) meetStream && meetStream.getTracks().forEach(t => t.stop());
     meetStream = null; meetNode = null; meetCtx = null;
-    const wasMic = meetFromMic; meetFromMic = false; updMeet(); setSt(wasMic ? '收音已停止' : '會議／影片收音已停止'); micBack();
+    const wasMic = meetFromMic; meetFromMic = false; updMeet(); setSt(wasMic ? '收音已停止' : '網頁／視窗擷取已停止'); micBack();
   }
   const updMeet = () => {
     if (meetOn && meetFromMic){ $('mic').disabled = false; $('mic').classList.add('on'); $('mic').textContent = '⏹ 停止收音'; }
     else if (meetOn){ $('mic').disabled = true; }
     else { $('mic').classList.toggle('on', running); $('mic').textContent = running ? '⏹ 停止收音' : '🎙 開始收音'; }
     const capOn = meetOn && !meetFromMic;
-    $('meetBtn').classList.toggle('on', capOn); $('meetBtn').textContent = capOn ? '⏹ 停止擷取' : '🖥 會議／影片'; $('meetBtn').style.background = capOn ? 'var(--warn)' : ''; };
+    $('meetBtn').classList.toggle('on', capOn); $('meetBtn').textContent = capOn ? '⏹ 停止擷取' : '🖥 網頁／視窗'; $('meetBtn').style.background = capOn ? 'var(--warn)' : ''; };
   $('meetBtn').onclick = () => (meetOn && !meetFromMic) ? stopMeeting() : startMeeting();
 
   $('typeIn').onkeydown = e => { if (e.key==='Enter'){ const v = e.target.value.trim(); if (v) addFinal(/[.?!。？！]$/.test(v) ? v : v + '.'); e.target.value=''; } };
@@ -1154,7 +1154,7 @@ ${text}`;
     const begin = () => { if (meetOn) return true; let st; try { st = v.captureStream(); } catch(e){ return 'blocked'; }
       if (!st.getAudioTracks().length) return false; st.__fromVideo = true; startMeeting({stream: st}); return true; };
     v.addEventListener('play', () => { const r = begin(); if (r === false) v.addEventListener('playing', begin, {once:true});
-      if (r === 'blocked') toast('這個網址的影片不允許網站讀取聲音，請下載後用「本機檔案」，或在新分頁播放再用「🖥 會議／影片」'); setPlaying(true); });
+      if (r === 'blocked') toast('這個網址的影片不允許網站讀取聲音，請下載後用「本機檔案」，或在新分頁播放再用「🖥 網頁／視窗」'); setPlaying(true); });
     v.addEventListener('pause', () => setPlaying(false));
     v.addEventListener('ended', () => setPlaying(false));
   }
@@ -1188,7 +1188,7 @@ ${text}`;
     if (!ytId(raw) && /^https?:\/\//i.test(raw)){   // 直接的影片檔網址
       $('vidPanel').style.display = 'none';
       const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.src = raw;
-      v.onerror = () => toast('這個網址無法直接播放：若是一般網頁，請在新分頁播放，再用「🖥 會議／影片」擷取');
+      v.onerror = () => toast('這個網址無法直接播放：若是一般網頁，請在新分頁播放，再用「🖥 網頁／視窗」擷取');
       mountVideoEl(v, decodeURIComponent(raw.split('/').pop().split('?')[0]).replace(/\.[^.]+$/, ''));
       vid = {kind:'file', el:v}; toast('按影片的播放鍵，就會開始錄音與翻譯'); return;
     }
@@ -1212,7 +1212,7 @@ ${text}`;
           }
         },
         onReady: () => micLeaving.then(() => { try { const t = player.getVideoData().title; if (t && !$('course').value.trim()){ $('course').value = t.slice(0, 60); LS('lt_course', $('course').value); } } catch(_){} }),
-        onError: e => { if (e.data === 101 || e.data === 150) toast('這支影片不允許嵌入播放：請改在 YouTube 分頁播放，用「🖥 會議／影片」擷取'); }
+        onError: e => { if (e.data === 101 || e.data === 150) toast('這支影片不允許嵌入播放：請改在 YouTube 分頁播放，用「🖥 網頁／視窗」擷取'); }
       }});
     vid = {kind:'yt', player};
     gate.onclick = async () => {
