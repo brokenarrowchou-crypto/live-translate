@@ -163,7 +163,7 @@
     <option value="off">斷句：關閉</option>
   </select></div>
   <div class="brk"></div>
-  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名會用：西元日期＋課堂名稱" class="course"><button id="md">💾 存 .md</button><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
+  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名會用：西元日期＋課堂名稱" class="course"><select id="recSel" title="同步存檔：錄音或錄影整個翻譯頁面"><option value="audio">🎙 錄音</option><option value="video">🎥 錄影</option></select><button id="md">💾 存 .md</button><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
   <div class="grp g-content" data-label="內容"><button id="slideBtn">📊 載入簡報</button><input id="slideFile" type="file" accept=".pptx,.pdf" hidden><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><button id="cleanBtn">隱藏工具列</button></div>
   <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
 </header>
@@ -534,6 +534,7 @@ zrender/lib/zrender.js:
   const ctx = [];
   const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch(e){ return ''; } };
   const claudeKey = () => $('key').value.trim();
+  $('recSel').value = LS('lt_rec') || 'audio'; $('recSel').onchange = e => { LS('lt_rec', e.target.value); toast(e.target.value === 'video' ? '下次開始收音／擷取時會錄影整個翻譯頁面（要多允許一次分享「這個分頁」）' : '之後只錄聲音'); };
   $('capSel').value = LS('lt_cap') || 'tab'; $('capSel').onchange = e => { LS('lt_cap', e.target.value); if (e.target.value === 'screen') toast('下次擷取會分享整個螢幕：記得勾「同時分享系統音訊」，開始後按小視窗的「隱藏」'); };
   $('cutSel').value = LS('lt_cut') || 'mid'; $('cutSel').onchange = e => LS('lt_cut', e.target.value);
   $('course').value = LS('lt_course'); $('course').oninput = e => LS('lt_course', e.target.value);
@@ -658,9 +659,18 @@ ${text}`;
     audioFromStream = !!stream;
     try {
       media = stream || await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:true}});
+      if ($('recSel').value === 'video' && window.MediaRecorder){
+        // 錄影：畫面＝這個翻譯頁（含左邊頁框與字幕），聲音＝講者／會議
+        const recStream = new MediaStream([pageCanvasTrack(), ...media.getAudioTracks()]);
+        const vtype = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+        audioExt = vtype.includes('mp4') ? 'mp4' : 'webm';
+        mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:1500000, audioBitsPerSecond:64000} : undefined);
+        askPageCapture();
+      } else {
       const type = ['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
       audioExt = type.includes('mp4') ? 'm4a' : 'webm';
       mr = new MediaRecorder(media, type ? {mimeType:type, audioBitsPerSecond:48000} : undefined);
+      }
       chunks = []; mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
       mr.start(10000);                       // 每 10 秒寫一段，避免長時間錄音資料遺失
       recStart = Date.now(); pausedMs = 0; pauseAt = capPaused ? recStart : 0; t0 = recStart;
@@ -668,11 +678,46 @@ ${text}`;
       recTimer = setInterval(() => { const sec = Math.round((Date.now()-recStart-pausedNow())/1000); $('recTime').textContent = `${pad(Math.floor(sec/3600))}:${pad(Math.floor(sec/60)%60)}:${pad(sec%60)}`; }, 1000);
     } catch(e){ toast('無法錄音（只會存文字稿）：' + e.message); }
   }
+  // ---- 錄影：把這個分頁的畫面畫進 canvas（還沒允許前是黑底提示），canvas 軌道一路錄到結束 ----
+  let pgCanvas = null, pgCtx = null, pgVideo = null, pgStream = null, pgTimer = null, pgBtn = null;
+  function pageCanvasTrack(){
+    pgCanvas = document.createElement('canvas'); pgCanvas.width = 1920; pgCanvas.height = 1080; pgCtx = pgCanvas.getContext('2d');
+    const draw = () => {
+      if (pgVideo && pgVideo.videoWidth){
+        const vw = pgVideo.videoWidth, vh = pgVideo.videoHeight;
+        if (pgCanvas.width !== vw || pgCanvas.height !== vh){ pgCanvas.width = vw; pgCanvas.height = vh; }
+        pgCtx.drawImage(pgVideo, 0, 0);
+      } else { pgCtx.fillStyle = '#111'; pgCtx.fillRect(0, 0, pgCanvas.width, pgCanvas.height); pgCtx.fillStyle = '#888'; pgCtx.font = '40px sans-serif'; pgCtx.fillText('（等待允許錄下翻譯頁面…）', 80, 120); }
+    };
+    draw(); clearInterval(pgTimer); pgTimer = setInterval(draw, 1000 / 15);
+    return pgCanvas.captureStream(15).getVideoTracks()[0];
+  }
+  async function grabPage(){
+    try {
+      pgStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15}, audio:false, preferCurrentTab:true, selfBrowserSurface:'include'});
+      pgVideo = document.createElement('video'); pgVideo.muted = true; pgVideo.srcObject = pgStream; await pgVideo.play().catch(() => {});
+      pgStream.getVideoTracks()[0].onended = () => { pgVideo = null; toast('已停止錄下畫面（聲音仍繼續錄）'); };
+      pgBtn && pgBtn.remove(); pgBtn = null; toast('開始錄影：整個翻譯頁面＋聲音');
+      return true;
+    } catch(e){ return false; }
+  }
+  async function askPageCapture(){
+    if (await grabPage()) return;
+    // 瀏覽器要求再按一次才能分享畫面：在錄音標記旁放一顆按鈕
+    if (!pgBtn){ pgBtn = document.createElement('button'); pgBtn.textContent = '🎥 按此開始錄影'; pgBtn.style.cssText = 'margin-left:6px;background:var(--accent);color:#1a1606;font-weight:700;border:none;border-radius:8px;padding:3px 8px;font-size:12px';
+      pgBtn.onclick = () => grabPage().then(ok => ok || toast('沒有開始錄影：請在 Chrome 視窗選「這個分頁」'));
+      $('recInd').after(pgBtn); }
+    toast('錄影需要再按一次「🎥 按此開始錄影」，選「這個分頁」；在那之前只有聲音');
+  }
+  function stopPageCapture(){
+    clearInterval(pgTimer); pgTimer = null; pgStream && pgStream.getTracks().forEach(t => t.stop());
+    pgStream = null; pgVideo = null; pgCanvas = null; pgBtn && pgBtn.remove(); pgBtn = null;
+  }
   function stopAudio(){
     return new Promise(res => {
       clearInterval(recTimer); $('recInd').style.display = 'none';
       if (!mr || mr.state === 'inactive'){ res(null); return; }
-      mr.onstop = () => { const b = new Blob(chunks, {type: mr.mimeType || 'audio/webm'}); media && media.getTracks().forEach(t => t.stop()); mr = null; media = null; res(b); };
+      mr.onstop = () => { const b = new Blob(chunks, {type: mr.mimeType || 'audio/webm'}); media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); mr = null; media = null; res(b); };
       mr.stop();
     });
   }
