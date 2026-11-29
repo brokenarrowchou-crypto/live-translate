@@ -195,6 +195,8 @@
     <div><b>① 網路連結</b>（YouTube、Vimeo，或 .mp4／.webm 影片網址）</div>
     <div style="display:flex;gap:8px"><input id="ytUrl" placeholder="貼上影片網址，例：https://www.youtube.com/watch?v=…" style="flex:1;font:inherit;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:8px"><button id="ytLoad">載入連結</button></div>
     <div><b>② 本機檔案</b>：<input type="file" id="vidFile" accept="video/*,audio/*"></div>
+    <div><b>③ 線上會議連結</b>（Google Meet、Webex、Zoom、Teams）</div>
+    <div style="display:flex;gap:8px"><input id="meetUrl" placeholder="貼上會議連結，例：https://meet.google.com/abc-defg-hij" style="flex:1;font:inherit;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:8px"><button id="meetGo">開啟會議</button></div>
     <div style="color:var(--muted);font-size:13px;line-height:1.6">本機檔案、可直接播放的影片網址：按播放就自動開始錄音與翻譯，不用任何授權。<br>YouTube／Vimeo：第一次播放前要按一次「允許擷取這個分頁的聲音」，在 Chrome 的視窗選「這個分頁」並保持「分享分頁音訊」勾選。<br>暫停影片時，錄音與翻譯也會暫停。</div>
     <div style="text-align:right"><button id="vidClose">取消</button></div>
   </div>
@@ -1023,6 +1025,22 @@ ${text}`;
     try { if (mr){ if (playing && mr.state === 'paused') mr.resume(); if (!playing && mr.state === 'recording') mr.pause(); } } catch(e){}
   };
   // 本機影片：直接從 <video> 擷取聲音，播放即開始，不需授權
+  // 線上會議連結：在新分頁開會議（會議網站不允許被嵌入），再擷取那個分頁，畫面放進左邊頁框
+  const MEET_RE = /(meet\.google\.com|webex\.com|zoom\.us|teams\.(microsoft|live)\.com)/i;
+  function openMeetLink(raw){
+    let url = raw.trim(); if (!/^https?:\/\//.test(url)) url = 'https://' + url;
+    $('vidPanel').style.display = 'none';
+    window.open(url, '_blank');
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#ddd;text-align:center;padding:20px;box-sizing:border-box';
+    wrap.innerHTML = '<div style="font-size:15px;line-height:1.7">會議已在新分頁開啟。<br>進入會議後，回到這裡按下方按鈕，<br>在 Chrome 視窗選<b>會議那個分頁</b>，並勾選「分享分頁音訊」。</div>';
+    const b = document.createElement('button'); b.textContent = '🔊 擷取會議分頁（畫面＋聲音）';
+    b.style.cssText = 'background:var(--accent);color:#1a1606;font-weight:700;border:none;padding:10px 16px;border-radius:10px;font-size:15px';
+    b.onclick = () => startMeeting();
+    wrap.appendChild(b); showInPane(wrap); vid = {kind:'meetwait'}; $('slNum').textContent = '會議';
+  }
+  $('meetGo').onclick = () => { const u = $('meetUrl').value.trim(); if (!u){ toast('請先貼上會議連結'); return; } openMeetLink(u); };
+  $('meetUrl').onkeydown = e => { if (e.key === 'Enter') $('meetGo').click(); };
   $('vidFile').onchange = () => {
     const f = $('vidFile').files[0]; $('vidFile').value = ''; if (!f) return;
     $('vidPanel').style.display = 'none';
@@ -1066,6 +1084,7 @@ ${text}`;
   }
   $('ytLoad').onclick = async () => {
     const raw = $('ytUrl').value.trim(); if (!raw){ toast('請先貼上影片網址'); return; }
+    if (MEET_RE.test(raw)){ openMeetLink(raw); return; }
     const vm = raw.match(/vimeo\.com\/(?:video\/)?(\d+)/);
     if (!ytId(raw) && vm){            // Vimeo
       $('vidPanel').style.display = 'none';
