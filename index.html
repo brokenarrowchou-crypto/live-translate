@@ -133,7 +133,7 @@
     <option value="ko-KR">講者：한국어</option>
     <option value="en-US">講者：English</option>
     <option value="ja-JP">講者：日本語</option>
-    <option value="zh-TW">講者：中文</option>
+    <option value="zh-TW">講者：繁體中文</option><option value="zh-CN">講者：簡體中文</option>
   </select><select id="tgt" title="聽者語言（預設跟這台裝置的語言相同，可手動更換）">
     <option value="zh-TW">繁體中文（台灣）</option>
     <option value="zh-HK">繁體中文（香港）</option>
@@ -409,7 +409,7 @@ zrender/lib/zrender.js:
   $('tgt').value = [...$('tgt').options].some(o => o.value === savedTgt) ? savedTgt : deviceTgt();
   let savedSrc = ''; try { savedSrc = localStorage.getItem('lt_src') || ''; } catch(e){}
   $('src').value = [...$('src').options].some(o => o.value === savedSrc) ? savedSrc : 'auto';
-  const short = {'auto':'自動','ko-KR':'KO','en-US':'EN','ja-JP':'JA','zh-TW':'ZH','zh-HK':'繁中(港)','zh-CN':'简中','en':'EN','ko':'KO','ja':'JA','vi':'VI','th':'TH','id':'ID','es':'ES','fr':'FR','de':'DE'};
+  const short = {'auto':'自動','ko-KR':'KO','en-US':'EN','ja-JP':'JA','zh-TW':'繁中','zh-HK':'繁中(港)','zh-CN':'简中','en':'EN','ko':'KO','ja':'JA','vi':'VI','th':'TH','id':'ID','es':'ES','fr':'FR','de':'DE'};
   const updDir = () => { $('dir').textContent = `${short[$('src').value]} → ${$('tgt').value==='zh-TW'?'繁中':short[$('tgt').value]}`; translator=null; };
   $('src').onchange = () => { updDir(); try { localStorage.setItem('lt_src', $('src').value); } catch(e){}
     if (running){ stopRec(); if ($('src').value === 'auto') toast('自動判斷改用 Whisper：請再按一次「開始收音」'); else setTimeout(startRec, 300); }
@@ -519,7 +519,7 @@ zrender/lib/zrender.js:
   updClaude();
   if (!claudeKey()) $('keyBox').classList.add('open');
   const tgtName = () => ({'zh-TW':'Taiwan Traditional Chinese (台灣繁體中文, Taiwan wording, never Simplified)','zh-HK':'Hong Kong Traditional Chinese (香港繁體中文)','zh-CN':'Simplified Chinese','en':'English','ko':'Korean','ja':'Japanese','vi':'Vietnamese','th':'Thai','id':'Indonesian','es':'Spanish','fr':'French','de':'German'})[$('tgt').value];
-  const srcName = () => ({'auto':'an automatically detected language (identify it yourself; the speaker may switch languages)','ko-KR':'Korean','en-US':'English','ja-JP':'Japanese','zh-TW':'Chinese'})[$('src').value];
+  const srcName = () => ({'auto':'an automatically detected language (identify it yourself; the speaker may switch languages)','ko-KR':'Korean','en-US':'English','ja-JP':'Japanese','zh-TW':'Chinese (Traditional; speaker from Taiwan / Hong Kong)','zh-CN':'Chinese (Simplified; speaker from mainland China — expect mainland terminology)'})[$('src').value];
   async function claudeCall(prompt, {model, maxTokens = 1000, tools} = {}){
     const body = {model: model || $('model').value, max_tokens: maxTokens, messages: [{role:'user', content: prompt}]};
     if (tools) body.tools = tools;
@@ -714,7 +714,7 @@ ${text}`;
   if (LS('lt_wready') === $('wModel').value) $('wStat').textContent = '（已下載過，開會時會直接載入）';
   $('wDl').onclick = () => { wFiles = {}; $('wStat').textContent = '準備下載 Whisper…'; getWorker().postMessage({type:'load', model: $('wModel').value}); };
 
-  const W_LANG = {'en-US':'english', 'ko-KR':'korean', 'ja-JP':'japanese', 'zh-TW':'chinese', 'auto': null};
+  const W_LANG = {'en-US':'english', 'ko-KR':'korean', 'ja-JP':'japanese', 'zh-TW':'chinese', 'zh-CN':'chinese', 'auto': null};
   function cleanWhisper(t){
     t = (t || '').replace(/\s+/g, ' ').trim();
     if (!t) return '';
