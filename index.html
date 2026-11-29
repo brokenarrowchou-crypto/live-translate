@@ -69,6 +69,15 @@
   body.below.split #frames{flex:1;flex-direction:row;min-width:0;border-left:none;border-top:2px solid #8a5cf6}
   body.below.split #fG{border-top:none;border-left:1px solid var(--line)}
   body.below.split .zh{font-size:calc(var(--fs)*1.0)}
+  /* 可拖曳的分隔線 */
+  #splitter{display:none;flex:0 0 8px;background:#2a2540;cursor:col-resize;position:relative;z-index:5;touch-action:none}
+  #splitter::after{content:'';position:absolute;left:50%;top:50%;width:2px;height:40px;transform:translate(-50%,-50%);background:#8a5cf6;border-radius:2px}
+  #splitter:hover,#splitter.drag{background:#4a3f78}
+  body.split #splitter{display:block}
+  body.below.split #splitter{cursor:row-resize}
+  body.below.split #splitter::after{width:40px;height:2px}
+  body.dragging #slideHost{pointer-events:none} body.dragging{user-select:none}
+  @media (max-width:820px){ body.split #splitter{display:none} }
   /* 字幕在下：只留最近兩句，像影片字幕 */
   body.below #frames .seg.live{display:none}
   body.below #frames main .seg:not(.live){display:none}
@@ -872,15 +881,36 @@ ${text}`;
   let deck = null;
   function layoutSplit(aspect){
     const st = $('stage'), W = st.clientWidth, H = st.clientHeight; if (!W || !H) return;
+    const uw = Number(LS('lt_splitW')), uh = Number(LS('lt_splitH'));
     if (document.body.classList.contains('below')){
+      if (uh){ document.body.style.setProperty('--slideH', Math.round(Math.min(Math.max(uh * H, H * 0.2), H * 0.88)) + 'px'); void slidePane.offsetHeight; return; }
       // 影片在上：寬度填滿，高度依比例，至少留 28% 給字幕
       const sh = Math.max(H * 0.45, Math.min(W / aspect + 8, H * 0.72));
       document.body.style.setProperty('--slideH', Math.round(sh) + 'px'); void slidePane.offsetHeight; return;
     }
+    if (uw){ document.body.style.setProperty('--slideW', Math.round(Math.min(Math.max(uw * W, W * 0.2), W - 220)) + 'px'); void slidePane.offsetWidth; return; }
     const capMin = Math.max(260, W * 0.24);
     let sw = Math.min(H * aspect + 8, W - capMin); sw = Math.max(sw, W * 0.45);
     document.body.style.setProperty('--slideW', Math.round(sw) + 'px'); void slidePane.offsetWidth;
   }
+  // 拖曳分隔線調整左右（或上下）比例；雙擊恢復自動
+  (() => {
+    const sp = document.createElement('div'); sp.id = 'splitter'; sp.title = '拖曳調整大小；雙擊恢復自動';
+    $('stage').insertBefore(sp, $('frames'));
+    let raf = 0;
+    sp.addEventListener('pointerdown', e => {
+      e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('drag'); document.body.classList.add('dragging');
+      const below = document.body.classList.contains('below'), r = $('stage').getBoundingClientRect();
+      const move = ev => {
+        const f = below ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width;
+        LS(below ? 'lt_splitH' : 'lt_splitW', String(Math.min(0.9, Math.max(0.15, f))));
+        cancelAnimationFrame(raf); raf = requestAnimationFrame(() => renderDeck());
+      };
+      const up = () => { sp.classList.remove('drag'); document.body.classList.remove('dragging'); sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up); sp.removeEventListener('pointercancel', up); renderDeck(); };
+      sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up); sp.addEventListener('pointercancel', up);
+    });
+    sp.addEventListener('dblclick', () => { const below = document.body.classList.contains('below'); try { localStorage.removeItem(below ? 'lt_splitH' : 'lt_splitW'); } catch(e){} renderDeck(); toast('已恢復自動比例'); });
+  })();
   function fit(aspect){
     const W = (slidePane.clientWidth - 8) * SLIDE_FILL, H = (slidePane.clientHeight - 8) * SLIDE_FILL;
     let w = W, h = W / aspect; if (h > H){ h = H; w = H * aspect; }
