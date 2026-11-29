@@ -163,7 +163,7 @@
     <option value="off">斷句：關閉</option>
   </select></div>
   <div class="brk"></div>
-  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名會用：西元日期＋課堂名稱" class="course"><select id="recSel" title="同步存檔：錄音或錄影整個翻譯頁面"><option value="audio">🎙 錄音</option><option value="video">🎥 錄影</option></select><button id="md">💾 存 .md</button><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
+  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" title="同步存檔：錄音或錄影整個翻譯頁面"><option value="audio">🎙 錄音</option><option value="video">🎥 錄影</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
   <div class="grp g-content" data-label="內容"><button id="slideBtn">📊 載入簡報</button><input id="slideFile" type="file" accept=".pptx,.pdf" hidden><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><button id="cleanBtn">隱藏工具列</button></div>
   <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
 </header>
@@ -1408,7 +1408,8 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
     const d = new Date(t0 || Date.now());
     const ymd = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}`;
     const name = $('course').value.trim().replace(/[\\/:*?"<>|\n\r]+/g,' ').replace(/\s+/g,' ').slice(0,60);
-    return name ? `${ymd}_${name}` : `${ymd}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    const hm = `${pad(d.getHours())}${pad(d.getMinutes())}`;
+    return name ? `${ymd}_${name}_${hm}` : `${ymd}_${hm}`;
   }
   function buildMd(){
     const d = new Date(t0||Date.now());
@@ -1423,23 +1424,52 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
-  $('md').onclick = () => {
-    if (!segs.length){ toast('還沒有逐字稿'); return; }
-    download(new Blob([buildMd()], {type:'text/markdown'}), baseName() + '.md'); toast('已下載 .md');
-  };
   let saved = true;
   async function endClass(silent, keepMeeting){
     if (!segs.length && !mr){ if (!silent) toast('這堂課還沒有開始收音'); return false; }
-    if (!silent && !confirm('確定結束本課堂？會停止收音，並自動下載錄音檔與文字稿。')) return false;
     stopRec(); if (!keepMeeting) stopMeeting();
     const audio = await stopAudio();
-    const base = baseName();
-    if (segs.length) download(new Blob([buildMd()], {type:'text/markdown'}), base + '.md');
-    if (audio && audio.size) setTimeout(() => download(audio, `${base}.${audioExt}`), 600);
+    let base = baseName(), wantMedia = !!(audio && audio.size), wantMd = segs.length > 0;
+    if (!silent){
+      const ans = await askSave(base, audio && audio.size ? audio : null, segs.length);
+      if (!ans){ toast('已結束，未存檔'); }
+      else { base = ans.base; wantMedia = ans.media; wantMd = ans.md; }
+      if (!ans) wantMedia = wantMd = false;
+    }
+    if (wantMd) download(new Blob([buildMd()], {type:'text/markdown'}), base + '.md');
+    if (wantMedia) setTimeout(() => download(audio, `${base}.${audioExt}`), 600);
     saved = true;
-    toast(`已存檔：${base}.md${audio && audio.size ? ` 與 ${base}.${audioExt}` : ''}（在「下載」資料夾）`);
-    setSt('本課堂已結束並存檔');
+    const list = [wantMedia && `${base}.${audioExt}`, wantMd && `${base}.md`].filter(Boolean);
+    if (list.length) toast(`已存檔：${list.join(' 與 ')}（在「下載」資料夾）`);
+    setSt(list.length ? '本課堂已結束並存檔' : '本課堂已結束');
+    if (!silent){
+      // 清空課堂名稱；畫面上的字幕留著，但下一堂重新計算
+      $('course').value = ''; LS('lt_course', '');
+      if (segs.length) for (const box of [outC, outG]){ const d = document.createElement('div'); d.className = 'seg endmark'; d.innerHTML = '<div class="meta" style="text-align:center;color:#8a83a8">—— 本課堂結束 ——</div>'; box.appendChild(d); }
+      segs.length = 0; ctx.length = 0; t0 = 0;
+    }
     return true;
+  }
+  // 結束時的存檔視窗：可改檔名、勾選要存的檔案
+  function askSave(base, media, nSeg){
+    return new Promise(res => {
+      const kind = /^video/.test(media && media.type || '') ? '錄影檔' : '錄音檔';
+      const mb = media ? (media.size / 1048576).toFixed(1) + ' MB' : '';
+      const w = document.createElement('div');
+      w.style.cssText = 'position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:center;justify-content:center';
+      w.innerHTML = `<div style="width:min(520px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;font-size:14px">
+        <b style="font-size:16px">🏁 本課堂結束：要儲存哪些檔案？</b>
+        <label>檔名<input id="svName" style="width:100%;margin-top:4px;font:inherit;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:8px"></label>
+        <label><input type="checkbox" id="svMedia" ${media ? 'checked' : 'disabled'}> ${media ? `${kind}（.${audioExt}，${mb}）` : '影音檔（這堂沒有錄到）'}</label>
+        <label><input type="checkbox" id="svMd" ${nSeg ? 'checked' : 'disabled'}> 字幕／逐字稿 .md（${nSeg} 句）</label>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button id="svNo">不存檔</button><button id="svYes" class="primary">確定儲存</button></div></div>`;
+      document.body.appendChild(w);
+      const nm = w.querySelector('#svName'); nm.value = base; nm.focus(); nm.select();
+      const done = v => { w.remove(); res(v); };
+      w.querySelector('#svNo').onclick = () => { if (confirm('確定不存檔？錄到的內容會遺失。')) done(null); };
+      w.querySelector('#svYes').onclick = () => done({base: (nm.value.trim() || base).replace(/[\\/:*?"<>|]+/g, ' '), media: w.querySelector('#svMedia').checked, md: w.querySelector('#svMd').checked});
+      nm.onkeydown = e => { if (e.key === 'Enter') w.querySelector('#svYes').click(); };
+    });
   }
   $('endBtn').onclick = () => endClass(false);
   const markDirty = () => { saved = false; };
