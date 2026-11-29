@@ -565,6 +565,7 @@ zrender/lib/zrender.js:
     const prompt = `You are a live interpreter at an academic medical conference (pain medicine / anesthesiology). Translate the NEW ${srcName()} speech-recognition segment into ${tgtName()}.
 Rules:
 - Keep medical terminology in English: drug names, diseases, anatomy, procedures, receptors, scales, trial names, abbreviations (e.g. ketamine, OIC, PAMORA, radiofrequency ablation, NRS). If the speaker said the term in ${srcName()}, write the standard English term.
+- Code-switching: speakers of Chinese, Korean, Japanese etc. often drop English words or phrases into their speech (e.g. "這個 project 的 deadline", "Google 的 certification", "meeting 改到 Friday"). Keep every such English word or phrase exactly in English in your output — do not translate it. The speech recognizer may have turned those English words into look-alike characters or transliterations (e.g. 谷歌/咕狗→Google, 迪賴/低賴→deadline, 佩坡→paper, 米聽→meeting, 普簍→project, 凱斯→case): when context shows the speaker clearly said an English word, restore it and write it in English.
 - Everything else: natural, concise subtitle-style ${tgtName()}.
 - The text comes from automatic speech recognition and may contain errors; silently fix obvious ones from medical context.
 - Output ONLY the translation, entirely in ${tgtName()}. Never add notes, brackets explaining ASR errors, alternatives, apologies or phrases like "Let me give a cleaner version".
