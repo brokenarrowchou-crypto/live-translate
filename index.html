@@ -679,13 +679,13 @@ ${text}`;
         const recStream = new MediaStream([...cs.getVideoTracks(), ...media.getAudioTracks()]);
         const vtype = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
         audioExt = vtype.includes('mp4') ? 'mp4' : 'webm';
-        mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:2000000, audioBitsPerSecond:64000} : undefined);
+        mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:VQ[LS('lt_vq') || 'std'].bps, audioBitsPerSecond:64000} : undefined);
       } else if ($('recSel').value === 'video' && window.MediaRecorder){
         // 錄影：畫面＝這個翻譯頁（含左邊頁框與字幕），聲音＝講者／會議
         const recStream = new MediaStream([pageCanvasTrack(), ...media.getAudioTracks()]);
         const vtype = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
         audioExt = vtype.includes('mp4') ? 'mp4' : 'webm';
-        mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:1500000, audioBitsPerSecond:64000} : undefined);
+        mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:1000000, audioBitsPerSecond:64000} : undefined);
         askPageCapture();
       } else {
       const type = ['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
@@ -738,6 +738,7 @@ ${text}`;
     pgStream = null; pgVideo = null; pgCanvas = null; pgBtn && pgBtn.remove(); pgBtn = null; setTimeout(syncRecBtns, 0);
   }
   // 兩顆按鈕：開始收音（只錄聲音）／開始錄影（收音＋錄下整個翻譯頁面）
+  const VQ = {hi:{w:1280,h:720,fps:30,bps:2000000}, std:{w:1280,h:720,fps:15,bps:1000000}, low:{w:854,h:480,fps:15,bps:480000}};
   let recModeNow = 'audio', camStream = null, camReady = null;
   function stopCam(){ camStream && camStream.getTracks().forEach(t => t.stop()); camStream = null; camReady = null; recModeNow = 'audio'; $('camPrev') && $('camPrev').remove(); setTimeout(syncRecBtns, 0); }
   function showCamPreview(st){
@@ -761,6 +762,7 @@ ${text}`;
       w.innerHTML = `<div style="width:min(520px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;font-size:14px">
         <b style="font-size:16px">🎥 選擇要錄影的攝影機</b>
         <select id="camSel" style="font:inherit;padding:8px">${cams.map((c, i) => `<option value="${c.deviceId}">${(c.label || '攝影機 ' + (i + 1)).replace(/</g, '&lt;')}</option>`).join('')}</select>
+        <select id="vqSel" style="font:inherit;padding:8px"><option value="hi">畫質：高（720p、30 fps，約 900 MB／小時）</option><option value="std">畫質：標準（720p、15 fps，約 450 MB／小時，演講建議）</option><option value="low">畫質：省空間（480p、15 fps，約 220 MB／小時）</option></select>
         <video id="camTest" muted autoplay playsinline style="width:100%;background:#000;border-radius:8px;aspect-ratio:16/9"></video>
         <div style="color:var(--muted);font-size:13px">畫面＝這台攝影機，聲音＝麥克風；同時照常辨識與翻譯。</div>
         <div style="display:flex;gap:8px;justify-content:flex-end"><button id="camNo">取消</button><button id="camYes" class="primary">開始錄影</button></div></div>`;
@@ -771,7 +773,8 @@ ${text}`;
       sel.onchange = preview; preview();
       const done = v => { test && test.getTracks().forEach(t => t.stop()); w.remove(); res(v); };
       w.querySelector('#camNo').onclick = () => done(null);
-      w.querySelector('#camYes').onclick = () => { LS('lt_cam', sel.value); done(sel.value); };
+      const vq = w.querySelector('#vqSel'); vq.value = LS('lt_vq') || 'std';
+      w.querySelector('#camYes').onclick = () => { LS('lt_cam', sel.value); LS('lt_vq', vq.value); done(sel.value); };
     });
   }
   $('vidRec').onclick = async () => {
@@ -779,7 +782,8 @@ ${text}`;
     if (camStream && mr && mr.state !== 'inactive'){ try { mr.state === 'paused' && mr.resume(); } catch(e){} recModeNow = 'cam'; $('mic').onclick(); return; }   // 繼續錄影
     const id = await pickCamera(); if (!id) return;
     recModeNow = 'cam';
-    camReady = navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:id}, width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:30}}})
+    const Q = VQ[LS('lt_vq') || 'std'];
+    camReady = navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:id}, width:{ideal:Q.w}, height:{ideal:Q.h}, frameRate:{ideal:Q.fps, max:Q.fps}}})
       .then(st => { camStream = st; showCamPreview(st); return st; })
       .catch(e => { toast('攝影機無法開啟：' + e.message); recModeNow = 'audio'; return new MediaStream(); });
     $('mic').onclick();
