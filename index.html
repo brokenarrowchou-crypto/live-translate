@@ -629,9 +629,22 @@ zrender/lib/zrender.js:
       u.onend = next; u.onerror = next; speechSynthesis.speak(u);
     }
   }
+  // 朗讀開啟時，線上影音／會議原本的聲音不從喇叭播出（照樣擷取來辨識）
+  const ttsOn = () => $('ttsSel').value !== 'off';
+  function vidAudio(v){
+    if (!v.__ac){ const ac = new (window.AudioContext || window.webkitAudioContext)(), src = ac.createMediaElementSource(v), dest = ac.createMediaStreamDestination(), g = ac.createGain();
+      src.connect(dest); src.connect(g); g.connect(ac.destination); v.__ac = {ac, g, dest}; }
+    v.__ac.g.gain.value = ttsOn() ? 0 : 1; v.__ac.ac.resume().catch(() => {});
+    return new MediaStream(v.__ac.dest.stream.getAudioTracks().map(t => t.clone()));
+  }
+  function applyOrigMute(){
+    document.querySelectorAll('video').forEach(v => { if (v.__ac) v.__ac.g.gain.value = ttsOn() ? 0 : 1; });
+    if (meetStream) meetStream.getAudioTracks().forEach(t => t.applyConstraints && t.applyConstraints({suppressLocalAudioPlayback: ttsOn()}).catch(() => {}));
+  }
   $('ttsSel').onfocus = fillTtsDevices; $('ttsSel').onmousedown = fillTtsDevices;
   $('ttsSel').onchange = e => { LS('lt_tts', e.target.value); ttsQ = []; ttsBuf = ''; try { ttsAudio.pause(); speechSynthesis.cancel(); } catch(_){}
-    if (e.target.value !== 'off') toast('會把譯文唸出來。用麥克風收音時請戴耳機，避免喇叭的聲音又被收進去'); };
+    applyOrigMute();
+    if (e.target.value !== 'off') toast('會把譯文唸出來，影片／會議原本的聲音不再從喇叭播出。用麥克風收音時請戴耳機'); };
   fillTtsDevices().then(() => { const v = LS('lt_tts'); if (v && [...$('ttsSel').options].some(o => o.value === v)) $('ttsSel').value = v; });
   // ---------- Claude ----------
   const ctx = [];
@@ -1037,8 +1050,8 @@ ${text}`;
       st = await navigator.mediaDevices.getDisplayMedia(Object.assign(capCtl ? {controller: capCtl} : {}, opts.thisTab && $('capSel').value === 'screen'
         ? {video:{displaySurface:'monitor'}, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'include', monitorTypeSurfaces:'include'}
         : opts.thisTab
-        ? {video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, preferCurrentTab:true, selfBrowserSurface:'include'}
-        : {video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, systemAudio:'include', selfBrowserSurface:'exclude'}));
+        ? {video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, suppressLocalAudioPlayback: ttsOn()}, preferCurrentTab:true, selfBrowserSurface:'include'}
+        : {video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, suppressLocalAudioPlayback: ttsOn()}, systemAudio:'include', selfBrowserSurface:'exclude'}));
     } catch(e){ toast('已取消分享'); try{ meetCtx && meetCtx.close(); }catch(_){} meetCtx = null; return; }
     try { capCtl && capCtl.setFocusBehavior && capCtl.setFocusBehavior('no-focus-change'); } catch(_){}   // 分享後留在翻譯頁，不跳去會議視窗
     if (!st.getAudioTracks().length){
@@ -1347,7 +1360,7 @@ ${text}`;
     v.src = url; v.controls = true; v.playsInline = true; v.style.cssText = 'width:100%;height:100%;background:#000';
     showInPane(v); vid = {kind:'file', el:v, url};
     micLeaving.then(() => { if (!$('course').value.trim()) { $('course').value = f.name.replace(/\.[^.]+$/, '').slice(0, 60); LS('lt_course', $('course').value); } });
-    const begin = () => { if (meetOn) return; const st = v.captureStream(); if (!st.getAudioTracks().length) return false; st.__fromVideo = true; startMeeting({stream: st}); return true; };
+    const begin = () => { if (meetOn) return; const st = vidAudio(v); if (!st.getAudioTracks().length) return false; st.__fromVideo = true; startMeeting({stream: st}); return true; };
     v.addEventListener('play', () => { if (begin() === false) v.addEventListener('playing', begin, {once:true}); setPlaying(true); });
     v.addEventListener('pause', () => setPlaying(false));
     v.addEventListener('ended', () => setPlaying(false));
@@ -1361,7 +1374,7 @@ ${text}`;
     v.controls = true; v.playsInline = true; v.style.cssText = 'width:100%;height:100%;background:#000';
     showInPane(v);
     if (title) micLeaving.then(() => { if (!$('course').value.trim()) { $('course').value = title.slice(0, 60); LS('lt_course', $('course').value); } });
-    const begin = () => { if (meetOn) return true; let st; try { st = v.captureStream(); } catch(e){ return 'blocked'; }
+    const begin = () => { if (meetOn) return true; let st; try { v.captureStream(); st = vidAudio(v); } catch(e){ return 'blocked'; }
       if (!st.getAudioTracks().length) return false; st.__fromVideo = true; startMeeting({stream: st}); return true; };
     v.addEventListener('play', () => { const r = begin(); if (r === false) v.addEventListener('playing', begin, {once:true});
       if (r === 'blocked') toast('這個網址的影片不允許網站讀取聲音，請下載後用「本機檔案」，或在新分頁播放再用「🖥 網頁／視窗」'); setPlaying(true); });
