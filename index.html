@@ -598,7 +598,16 @@ zrender/lib/zrender.js:
     const m = engMode(), want = m === 'claude' ? 'c' : m === 'google' ? 'g' : (claudeKey() ? 'c' : 'g');
     if (which !== want) return;
     const txt = (which === 'c' ? s.cl : s.tr) || ''; if (!txt || /^（/.test(txt)) return;
-    ttsQ.push(...ttsChunks(txt));
+    // 等到一整句翻完（譯文以句號、問號、驚嘆號結尾）才唸；半句先存著，停頓 3 秒沒下文也會唸出
+    ttsBuf += (ttsBuf && !/[\u3000-\u9fff]$/.test(ttsBuf) ? ' ' : '') + txt.trim();
+    clearTimeout(ttsTimer);
+    if (/[。！？.!?…][」』"')）]*$/.test(txt.trim())) flushTts();
+    else ttsTimer = setTimeout(flushTts, 3000);
+  }
+  let ttsBuf = '', ttsTimer = null;
+  function flushTts(){
+    clearTimeout(ttsTimer); const t = ttsBuf.trim(); ttsBuf = ''; if (!t) return;
+    ttsQ.push(...ttsChunks(t));
     if (ttsQ.length > 6) ttsQ = ttsQ.slice(-3);        // 唸太慢時跳過舊的，保持即時
     pumpTts();
   }
@@ -621,7 +630,7 @@ zrender/lib/zrender.js:
     }
   }
   $('ttsSel').onfocus = fillTtsDevices; $('ttsSel').onmousedown = fillTtsDevices;
-  $('ttsSel').onchange = e => { LS('lt_tts', e.target.value); ttsQ = []; try { ttsAudio.pause(); speechSynthesis.cancel(); } catch(_){}
+  $('ttsSel').onchange = e => { LS('lt_tts', e.target.value); ttsQ = []; ttsBuf = ''; try { ttsAudio.pause(); speechSynthesis.cancel(); } catch(_){}
     if (e.target.value !== 'off') toast('會把譯文唸出來。用麥克風收音時請戴耳機，避免喇叭的聲音又被收進去'); };
   fillTtsDevices().then(() => { const v = LS('lt_tts'); if (v && [...$('ttsSel').options].some(o => o.value === v)) $('ttsSel').value = v; });
   // ---------- Claude ----------
