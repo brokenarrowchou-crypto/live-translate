@@ -20,10 +20,11 @@
   .grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:0 8px;border-left:1px solid var(--line)}
   .grp.g-title{border-left:none;padding-left:0;flex:1 1 auto;min-width:0}
   .brk{flex-basis:100%;height:0}
-  .grp.g-class{border-left:none;padding-left:0}
+  .grp.g-view{border-left:none;padding-left:0}
+  .grp.g-tools{margin-left:auto;border-left:none}
+  .grp.g-title #course{margin-left:6px;width:150px}
   @media (min-width: 821px){
     .grp:not(.g-title)::before{content:attr(data-label);font-size:11px;color:var(--muted);margin-right:2px}
-    .grp.g-view{margin-left:auto}
   }
   .grp .course{width:160px;font:inherit;font-size:14px;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
   #agNow{font-size:13px}
@@ -150,8 +151,9 @@
 </head>
 <body>
 <header>
-  <div class="grp g-title" data-label=""><h1>即時翻譯 <span id="dir">KO → 繁中</span></h1><div id="status"><span class="dot" id="dot"></span><span id="st">就緒</span></div><span id="recInd" style="display:none;font-size:13px;color:var(--warn)">● 錄音 <span id="recTime">00:00</span></span><button id="cleanBtn">隱藏工具列</button></div>
-  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidRec" class="primary" title="收音並用 webcam 錄影（可選擇哪台攝影機）">🎥 開始錄影</button><button id="slideBtn">📊 載入簡報</button><input id="slideFile" type="file" accept=".pptx,.pdf" hidden><button id="vidBtn" title="貼線上會議連結、YouTube 或選本機影片，畫面放在左邊頁框，同步錄音與翻譯">🎬 線上會議／影片</button><button id="meetBtn" title="擷取其他網頁分頁或應用程式視窗（Meet／Webex app、YouTube 分頁）的畫面與聲音來翻譯">🖥 網頁／視窗</button></div>
+  <div class="grp g-title" data-label=""><h1>即時翻譯 <span id="dir">KO → 繁中</span></h1><div id="status"><span class="dot" id="dot"></span><span id="st">就緒</span></div><span id="recInd" style="display:none;font-size:13px;color:var(--warn)">● 錄音 <span id="recTime">00:00</span></span><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span><input id="course" placeholder="課堂／會議名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" hidden title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select></div>
+  <div class="grp g-prep" data-label="準備"><button id="slideBtn">📊 載入簡報</button><input id="slideFile" type="file" accept=".pptx,.pdf" hidden><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button></div>
+  <div class="grp g-rec" data-label="收音"><button id="mic" class="primary">🎙 開始收音</button><button id="vidRec" class="primary" title="收音並用 webcam 錄影（可選擇哪台攝影機）">🎥 開始錄影</button><button id="vidBtn" title="貼線上會議連結、YouTube 或選本機影片，畫面放在左邊頁框，同步錄音與翻譯">🎬 線上會議／影片</button><button id="meetBtn" title="擷取其他網頁分頁或應用程式視窗（Meet／Webex app、YouTube 分頁）的畫面與聲音來翻譯">🖥 網頁／視窗</button></div>
   <div class="grp g-lang" data-label="語言"><select id="src">
     <option value="auto">講者：自動判斷</option>
     <option value="ko-KR">講者：한국어</option>
@@ -171,18 +173,20 @@
     <option value="es">Español</option>
     <option value="fr">Français</option>
     <option value="de">Deutsch</option>
-  </select><select id="cutSel" title="辨識中的句子超過這個長度，就先切一段送去翻譯">
+  </select></div>
+  <div class="brk"></div>
+  <div class="grp g-view" data-label="觀看"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option><option value="none">📝 不翻譯：只記錄</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option><option value="mix">新句在下、舊句在右</option></select><button id="down">A−</button><button id="up">A+</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button></div>
+  <div class="grp g-listen" data-label="聆聽"><select id="ttsSel" style="max-width:170px" title="把譯文唸出來，並選擇用哪個耳機或喇叭播放"><option value="off">🔇 不朗讀</option><option value="default">🔊 朗讀：系統預設</option></select></div>
+  <div class="grp g-end" data-label="收尾"><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="minBtn" title="回放錄音／錄影、校正逐字稿，產生完整版或整理版紀錄">📝 會議紀錄</button></div>
+  <div class="grp g-tools" data-label=""><button id="keyBtn">⚙ 設定</button><button id="cleanBtn">隱藏工具列</button></div>
+</header>
+<div id="keyBox">
+  <span>辨識與顯示：</span><select id="cutSel" title="辨識中的句子超過這個長度，就先切一段送去翻譯">
     <option value="short">斷句：短（最即時）</option>
     <option value="mid" selected>斷句：中</option>
     <option value="long">斷句：長（較完整）</option>
     <option value="off">斷句：關閉</option>
-  </select></div>
-  <div class="brk"></div>
-  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" hidden title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="minBtn" title="回放錄音／錄影、校正逐字稿，產生完整版或整理版紀錄">📝 會議紀錄</button><button id="clear">清除</button></div>
-  <div class="grp g-content" data-label="內容"><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
-  <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option><option value="none">📝 不翻譯：只記錄</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option><option value="mix">最新一句在下、先前在右</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><select id="ttsSel" title="把譯文唸出來，並選擇用哪個耳機或喇叭播放"><option value="off">🔇 不朗讀</option><option value="default">🔊 朗讀：系統預設</option></select><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
-</header>
-<div id="keyBox">
+  </select><button id="togSrc">原文 ✓</button><button id="clear">🗑 清除畫面字幕</button><span style="flex-basis:100%;height:0"></span>
   <span>Anthropic API key：</span><input id="key" type="password" placeholder="sk-ant-…（只存在這台電腦的瀏覽器裡）">
   <select id="model"><option value="claude-haiku-5-5">Haiku（最快）</option><option value="claude-sonnet-5-5">Sonnet（較準）</option></select>
   <select id="domain" title="領域：決定哪些專有名詞保留英文、用哪個領域的用語"><option value="medical">領域：醫學</option><option value="finance">領域：財經</option><option value="tech">領域：科技／資訊</option><option value="law">領域：法律</option><option value="art">領域：藝術／人文</option><option value="general">領域：一般</option></select>
@@ -199,7 +203,7 @@
   </div>
   <div id="frames">
     <section class="frame" id="fC"><div class="fh c">Claude 翻譯<small>醫學名詞保留英文</small></div><main id="outC">
-      <div class="keyhint" id="keyHint">🔑 尚未設定 Anthropic API key：點這裡或按上方「🔑 Claude」貼上 key，這一框就會開始顯示 Claude 翻譯。</div>
+      <div class="keyhint" id="keyHint">🔑 尚未設定 Anthropic API key：點這裡或按上方「⚙ 設定」貼上 key，這一框就會開始顯示 Claude 翻譯。</div>
       <div class="notice" id="intro">
         <strong>使用方式</strong><br>
         1. 用 <strong>Chrome</strong> 開這個網頁。現場收音按「🎙 開始收音」；要同時用 webcam 錄影按「🎥 開始錄影」（會先讓你選攝影機與畫質）。<br>
@@ -207,7 +211,7 @@
         3. 「🎬 線上會議／影片」：貼 Meet／Webex／Zoom 會議連結、YouTube 網址，或選本機影片，畫面放在左邊頁框，同步錄音與翻譯。<br>
         4. 「🖥 網頁／視窗」：直接擷取其他分頁或 app 視窗（例如 Webex app）的畫面與聲音。<br>
         5. 講者語言預設「自動判斷」；聽者語言預設跟這台裝置相同。「顯示」可選 Claude／Google／兩者，或「📝 不翻譯：只記錄」。<br>
-        6. 「🔑 Claude」：貼 Anthropic API key、選領域（醫學／財經／科技…）、填演講主題、預先下載 Whisper。<br>
+        6. 「⚙ 設定」：貼 Anthropic API key、選領域（醫學／財經／科技…）、填演講主題、預先下載 Whisper。<br>
         7. 「🏁 本課堂結束」：跳出視窗選擇要存的影音檔與逐字稿 .md，檔名「日期_課堂名稱_開始時刻」，並清空課堂名稱。<br>
         8. 「📝 會議紀錄」：回放影音、點時間跳播、直接修改逐字稿、整個檔案重新辨識，並產生完整版或整理版會議／課堂紀錄。<br>
         9. 「📅 議程」上傳議程 PDF、貼網址或貼文字，依裝置時間自動切到正在進行的場次。
@@ -464,7 +468,7 @@ zrender/lib/zrender.js:
     if (typeof renderDeck === 'function') setTimeout(renderDeck, 0);
   }
   try { $('engSel').value = localStorage.getItem('lt_eng') || 'both'; $('laySel').value = localStorage.getItem('lt_lay') || 'right'; } catch(e){}
-  $('engSel').onchange = () => { applyView(); if (engMode() === 'claude' && !claudeKey()) toast('只用 Claude 需要先設定 API key（按 🔑 Claude）'); };
+  $('engSel').onchange = () => { applyView(); if (engMode() === 'claude' && !claudeKey()) toast('只用 Claude 需要先設定 API key（按 ⚙ 設定）'); };
   $('laySel').onchange = applyView;
   applyView();
 
@@ -1577,7 +1581,7 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
   const esc = t => String(t || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   function renderAgenda(){
     const t = Number(LS('lt_agtime')); $('agInfo').textContent = agenda.length ? `${agenda.length} 場｜更新於 ${t ? new Date(t).toLocaleString('zh-TW', {hour12:false}) : '-'}` : '';
-    if (!agenda.length){ $('agItems').innerHTML = claudeKey() ? '尚未載入議程。請貼網址、上傳 PDF 或貼上議程文字。' : '⚠ 尚未設定 Claude API key：按上方「🔑 Claude」貼上 key 並按「儲存」，才能解析議程。'; return; }
+    if (!agenda.length){ $('agItems').innerHTML = claudeKey() ? '尚未載入議程。請貼網址、上傳 PDF 或貼上議程文字。' : '⚠ 尚未設定 Claude API key：按上方「⚙ 設定」貼上 key 並按「儲存」，才能解析議程。'; return; }
     const now = Date.now(); let html = '', day = '';
     for (const x of agenda){
       if (x.d !== day){ day = x.d; html += `<div class="agDay">${esc(day)}</div>`; }
@@ -1824,7 +1828,7 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
   }
   // ---- Claude 產生完整版／整理版 ----
   async function makeMinutes(kind){
-    if (!claudeKey()) return toast('需要 Claude API key（按 🔑 Claude 設定）');
+    if (!claudeKey()) return toast('需要 Claude API key（按 ⚙ 設定）');
     if (!RV.lines.length) return toast('還沒有逐字稿');
     const isClass = $('rvKind').value === 'class';
     const outLang = tgtName();   // 紀錄用「聽者語言」那一欄的語言
