@@ -718,7 +718,7 @@ ${text}`;
         const vtype = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
         audioExt = vtype.includes('mp4') ? 'mp4' : 'webm';
         mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:VQ[LS('lt_vq') || 'std'].bps, audioBitsPerSecond:64000} : undefined);
-      } else if ($('recSel').value === 'video' && window.MediaRecorder){
+      } else if ((recModeNow === 'page' || (audioFromStream && !meetFromMic && $('recSel').value === 'video')) && window.MediaRecorder){
         // 錄影：畫面＝這個翻譯頁（含左邊頁框與字幕），聲音＝講者／會議
         const recStream = new MediaStream([pageCanvasTrack(), ...media.getAudioTracks()]);
         const vtype = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
@@ -773,7 +773,7 @@ ${text}`;
   }
   function stopPageCapture(){
     clearInterval(pgTimer); pgTimer = null; pgStream && pgStream.getTracks().forEach(t => t.stop());
-    pgStream = null; pgVideo = null; pgCanvas = null; pgBtn && pgBtn.remove(); pgBtn = null; setTimeout(syncRecBtns, 0);
+    pgStream = null; pgVideo = null; pgCanvas = null; pgBtn && pgBtn.remove(); pgBtn = null; if (recModeNow === 'page') recModeNow = 'audio'; setTimeout(syncRecBtns, 0);
   }
   // 兩顆按鈕：開始收音（只錄聲音）／開始錄影（收音＋錄下整個翻譯頁面）
   const VQ = {hi:{w:1280,h:720,fps:30,bps:2000000}, std:{w:1280,h:720,fps:15,bps:1000000}, low:{w:854,h:480,fps:15,bps:480000}};
@@ -791,34 +791,39 @@ ${text}`;
   // 選擇攝影機的視窗
   async function pickCamera(){
     let cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-    if (!cams.length){ toast('找不到攝影機'); return null; }
-    if (!cams[0].label){ try { const t = await navigator.mediaDevices.getUserMedia({video:true}); t.getTracks().forEach(x => x.stop()); } catch(e){ toast('攝影機未授權：點網址列左側圖示允許攝影機'); return null; }
+    const paneOn = document.body.classList.contains('split');   // 左邊已有簡報／影片／會議畫面
+    if (!cams.length && !paneOn){ toast('找不到攝影機'); return null; }
+    if (cams.length && !cams[0].label && !paneOn){ try { const t = await navigator.mediaDevices.getUserMedia({video:true}); t.getTracks().forEach(x => x.stop()); } catch(e){ toast('攝影機未授權：點網址列左側圖示允許攝影機'); return null; }
       cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); }
     return new Promise(res => {
       const w = document.createElement('div');
       w.style.cssText = 'position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:center;justify-content:center';
       w.innerHTML = `<div style="width:min(520px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;font-size:14px">
-        <b style="font-size:16px">🎥 選擇要錄影的攝影機</b>
-        <select id="camSel" style="font:inherit;padding:8px">${cams.map((c, i) => `<option value="${c.deviceId}">${(c.label || '攝影機 ' + (i + 1)).replace(/</g, '&lt;')}</option>`).join('')}</select>
+        <b style="font-size:16px">🎥 要錄什麼畫面？</b>
+        <select id="camSel" style="font:inherit;padding:8px"><option value="__page">🖥 整個翻譯視窗（簡報／影片＋字幕）</option>${cams.map((c, i) => `<option value="${c.deviceId}">${(c.label || '攝影機 ' + (i + 1)).replace(/</g, '&lt;')}</option>`).join('')}</select>
         <select id="vqSel" style="font:inherit;padding:8px"><option value="hi">畫質：高（720p、30 fps，約 900 MB／小時）</option><option value="std">畫質：標準（720p、15 fps，約 450 MB／小時，演講建議）</option><option value="low">畫質：省空間（480p、15 fps，約 220 MB／小時）</option></select>
         <video id="camTest" muted autoplay playsinline style="width:100%;background:#000;border-radius:8px;aspect-ratio:16/9"></video>
-        <div style="color:var(--muted);font-size:13px">畫面＝這台攝影機，聲音＝麥克風；同時照常辨識與翻譯。</div>
+        <div id="camNote" style="color:var(--muted);font-size:13px"></div>
         <div style="display:flex;gap:8px;justify-content:flex-end"><button id="camNo">取消</button><button id="camYes" class="primary">開始錄影</button></div></div>`;
       document.body.appendChild(w);
       const sel = w.querySelector('#camSel'), tv = w.querySelector('#camTest'); let test = null;
-      const last = LS('lt_cam'); if (last && cams.some(c => c.deviceId === last)) sel.value = last;
-      const preview = async () => { test && test.getTracks().forEach(t => t.stop()); try { test = await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact: sel.value}}}); tv.srcObject = test; } catch(e){ tv.srcObject = null; } };
+      const last = LS('lt_cam');
+      sel.value = paneOn ? '__page' : (last && cams.some(c => c.deviceId === last) ? last : (cams[0] ? cams[0].deviceId : '__page'));
+      const preview = async () => { test && test.getTracks().forEach(t => t.stop()); test = null;
+        if (sel.value === '__page'){ tv.srcObject = null; tv.style.display = 'none'; w.querySelector('#camNote').textContent = '畫面＝整個即時翻譯視窗（左邊簡報／影片、字幕都錄進去），聲音＝麥克風。按開始後 Chrome 會請你選「這個分頁」。'; return; }
+        tv.style.display = ''; w.querySelector('#camNote').textContent = '畫面＝這台攝影機，聲音＝麥克風；同時照常辨識與翻譯。'; try { test = await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact: sel.value}}}); tv.srcObject = test; } catch(e){ tv.srcObject = null; } };
       sel.onchange = preview; preview();
       const done = v => { test && test.getTracks().forEach(t => t.stop()); w.remove(); res(v); };
       w.querySelector('#camNo').onclick = () => done(null);
       const vq = w.querySelector('#vqSel'); vq.value = LS('lt_vq') || 'std';
-      w.querySelector('#camYes').onclick = () => { LS('lt_cam', sel.value); LS('lt_vq', vq.value); done(sel.value); };
+      w.querySelector('#camYes').onclick = () => { if (sel.value !== '__page') LS('lt_cam', sel.value); LS('lt_vq', vq.value); done(sel.value); };
     });
   }
   $('vidRec').onclick = async () => {
     if ($('vidRec').classList.contains('on')){ $('mic').onclick(); try { mr && mr.state === 'recording' && mr.pause(); } catch(e){} toast('錄影已暫停；按「繼續錄影」接著錄，按「本課堂結束」存檔'); return; }   // 停止錄影
-    if (camStream && mr && mr.state !== 'inactive'){ try { mr.state === 'paused' && mr.resume(); } catch(e){} recModeNow = 'cam'; $('mic').onclick(); return; }   // 繼續錄影
+    if ((camStream || recModeNow === 'page') && mr && mr.state !== 'inactive'){ try { mr.state === 'paused' && mr.resume(); } catch(e){} recModeNow = 'cam'; $('mic').onclick(); return; }   // 繼續錄影
     const id = await pickCamera(); if (!id) return;
+    if (id === '__page'){ recModeNow = 'page'; grabPage(); $('mic').onclick(); return; }   // 錄整個翻譯視窗（同一次點擊內要求分享，並開始收音）
     recModeNow = 'cam';
     const Q = VQ[LS('lt_vq') || 'std'];
     camReady = navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:id}, width:{ideal:Q.w}, height:{ideal:Q.h}, frameRate:{ideal:Q.fps, max:Q.fps}}})
@@ -829,9 +834,9 @@ ${text}`;
   function syncRecBtns(){
     const mic = $('mic'), vb = $('vidRec'); if (!vb) return;
     const active = mic.classList.contains('on') && !mic.disabled;
-    if (active && recModeNow === 'cam'){ mic.style.display = 'none'; vb.style.display = ''; vb.disabled = false; vb.classList.add('on'); vb.textContent = '⏹ 停止錄影'; }
+    if (active && (recModeNow === 'cam' || recModeNow === 'page')){ mic.style.display = 'none'; vb.style.display = ''; vb.disabled = false; vb.classList.add('on'); vb.textContent = '⏹ 停止錄影'; }
     else if (active){ mic.style.display = ''; vb.style.display = 'none'; }
-    else { mic.style.display = camStream ? 'none' : ''; vb.style.display = ''; vb.classList.remove('on'); vb.textContent = camStream ? '🎥 繼續錄影' : '🎥 開始錄影'; vb.disabled = mic.disabled; vb.title = mic.disabled ? mic.title : '收音並錄下整個翻譯頁面（畫面＋聲音）'; }
+    else { const paused = camStream || (recModeNow === 'page' && mr && mr.state !== 'inactive'); mic.style.display = paused ? 'none' : ''; vb.style.display = ''; vb.classList.remove('on'); vb.textContent = paused ? '🎥 繼續錄影' : '🎥 開始錄影'; vb.disabled = mic.disabled; vb.title = mic.disabled ? mic.title : '收音並錄下整個翻譯頁面（畫面＋聲音）'; }
   }
   function stopAudio(){
     return new Promise(res => {
