@@ -89,6 +89,16 @@
   body.split .notice{margin:8px 0}
   body.split .zh{font-size:calc(var(--fs)*.8)}
   #slideHost{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+  /* 第三種排法：最新一句在影片／投影片下方，先前的句子在右邊 */
+  #capBar{display:none}
+  body.mix.split #slidePane{flex-direction:column;padding-bottom:var(--capH,128px);box-sizing:border-box}
+  body.mix.split #capBar{display:flex;flex-direction:column;justify-content:center;position:absolute;left:0;right:0;bottom:0;height:var(--capH,128px);padding:8px 18px;box-sizing:border-box;background:#0d0b14;border-top:2px solid #8a5cf6;overflow:hidden;text-align:center}
+  #capBar .cz{font-size:calc(var(--fs)*1.25);line-height:1.4;font-weight:600;color:#fff;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #capBar .cz.pending{color:#9a93b8;font-style:italic;font-weight:400}
+  #capBar .cs{font-size:13px;color:#8a83a8;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.mix.split #frames .seg.latest{display:none}
+  body.mix.split #frames .seg.live{display:none}
+  body.mix.split #slideNav{bottom:calc(var(--capH,128px) + 8px)}
   #slideHost canvas{background:#fff}
   #slideHost .pptx-preview-wrapper{background:transparent!important;overflow:hidden!important;margin:0!important}
   #slideHost [class^=pptx-preview-slide-wrapper]{margin:0!important;top:0!important;overflow:visible!important;transform-origin:0 0}
@@ -167,7 +177,7 @@
   <div class="brk"></div>
   <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" hidden title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="minBtn" title="回放錄音／錄影、校正逐字稿，產生完整版或整理版紀錄">📝 會議紀錄</button><button id="clear">清除</button></div>
   <div class="grp g-content" data-label="內容"><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
-  <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option><option value="none">📝 不翻譯：只記錄</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
+  <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option><option value="none">📝 不翻譯：只記錄</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option><option value="mix">最新一句在下、先前在右</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
 </header>
 <div id="keyBox">
   <span>Anthropic API key：</span><input id="key" type="password" placeholder="sk-ant-…（只存在這台電腦的瀏覽器裡）">
@@ -181,7 +191,7 @@
   <span style="margin-left:12px">測試：</span><input id="typeIn" placeholder="測試：貼上一句原文按 Enter" style="flex:1 1 240px;min-width:200px;font:inherit;font-size:13px;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:7px">
 </div>
 <div id="stage">
-  <div id="slidePane"><div id="slideHost"></div>
+  <div id="slidePane"><div id="slideHost"></div><div id="capBar"><div class="cz"></div><div class="cs"></div></div>
     <div id="slideNav"><button id="slPrev">◀</button><span id="slNum">–</span><button id="slNext">▶</button><button id="slClose" title="關閉簡報">✕</button></div>
   </div>
   <div id="frames">
@@ -440,6 +450,8 @@ zrender/lib/zrender.js:
     document.body.classList.toggle('eng-none', engMode() === 'none');
     const fh = document.querySelector('#fC .fh'); if (fh) fh.firstChild.textContent = engMode() === 'none' ? '逐字稿（不翻譯）' : 'Claude 翻譯';
     document.body.classList.toggle('below', $('laySel').value === 'below');
+    document.body.classList.toggle('mix', $('laySel').value === 'mix');
+    try { updCap(); } catch(e){}
     try { localStorage.setItem('lt_eng', engMode()); localStorage.setItem('lt_lay', $('laySel').value); } catch(e){}
     if (typeof renderDeck === 'function') setTimeout(renderDeck, 0);
   }
@@ -503,9 +515,24 @@ zrender/lib/zrender.js:
   }
   function markLast2(){
     for (const box of [outC, outG]){
-      const all = [...box.querySelectorAll('.seg:not(.live)')];
-      all.forEach((e, i) => e.classList.toggle('last2', i >= all.length - 2));
+      const all = [...box.querySelectorAll('.seg:not(.live):not(.endmark)')];
+      all.forEach((e, i) => { e.classList.toggle('last2', i >= all.length - 2); e.classList.toggle('latest', i === all.length - 1); });
     }
+    updCap();
+  }
+  let capLive = '';
+  function updCap(){
+    const cz = document.querySelector('#capBar .cz'), cs = document.querySelector('#capBar .cs'); if (!cz) return;
+    const s = segs[segs.length - 1];
+    let txt = '', pend = false;
+    if (s){
+      const m = engMode();
+      if (m === 'none') txt = s.src;
+      else if (m === 'google' || (m === 'both' && !claudeKey())) { txt = s.tr || 'Google 翻譯中…'; pend = !s.tr; }
+      else { txt = s.cl || (claudeKey() ? 'Claude 翻譯中…' : s.tr || '翻譯中…'); pend = !s.cl && !(!claudeKey() && s.tr); }
+    }
+    cz.textContent = txt || '（等待講者…）'; cz.classList.toggle('pending', pend || !txt);
+    cs.textContent = capLive ? '聽到：' + capLive : (s && engMode() !== 'none' ? s.src : '');
   }
   // 繁簡＋地區用詞轉換（OpenCC）：台灣用詞（软件→軟體、内存→記憶體）／大陸用詞，對原文與 Google 譯文都套用
   let occLoading = false; const occCache = {};
@@ -889,6 +916,7 @@ ${text}`;
   }
   // 「辨識中」即時預覽：還沒斷句前，先在兩個翻譯框底部顯示目前聽到的原文
   function showLive(t){
+    capLive = t || ''; try { updCap(); } catch(e){}
     for (const box of [outC, outG]){
       let g = box.querySelector('.live'); if (!t){ g && g.remove(); continue; }
       if (!g){ g = document.createElement('div'); g.className = 'seg live'; g.innerHTML = '<div class="src"></div><div class="meta">聽到的原文（翻譯中…）</div>'; }
@@ -1051,7 +1079,8 @@ ${text}`;
     sp.addEventListener('dblclick', () => { const below = document.body.classList.contains('below'); try { localStorage.removeItem(below ? 'lt_splitH' : 'lt_splitW'); } catch(e){} renderDeck(); toast('已恢復自動比例'); });
   })();
   function fit(aspect){
-    const W = (slidePane.clientWidth - 8) * SLIDE_FILL, H = (slidePane.clientHeight - 8) * SLIDE_FILL;
+    const capH = document.body.classList.contains('mix') ? ($('capBar').offsetHeight || 0) : 0;
+    const W = (slidePane.clientWidth - 8) * SLIDE_FILL, H = (slidePane.clientHeight - 8 - capH) * SLIDE_FILL;
     let w = W, h = W / aspect; if (h > H){ h = H; w = H * aspect; }
     return {w: Math.floor(w), h: Math.floor(h)};
   }
