@@ -545,7 +545,7 @@ zrender/lib/zrender.js:
   const claudeKey = () => $('key').value.trim();
   const syncVpRec = () => document.querySelectorAll('input[name=vpRec]').forEach(r => r.checked = r.value === $('recSel').value);
   document.querySelectorAll('input[name=vpRec]').forEach(r => r.onchange = () => { $('recSel').value = r.value; $('recSel').onchange({target: $('recSel')}); });
-  $('recSel').value = LS('lt_rec') || 'audio'; $('recSel').onchange = e => { LS('lt_rec', e.target.value); syncVpRec(); toast(e.target.value === 'video' ? '擷取線上會議／影片時，會錄下整個即時翻譯視窗（要多允許一次分享「這個分頁」）' : '擷取時只錄聲音'); };
+  $('recSel').value = LS('lt_rec') || 'video'; $('recSel').onchange = e => { LS('lt_rec', e.target.value); syncVpRec(); toast(e.target.value === 'video' ? '擷取線上會議／影片時，會錄下整個即時翻譯視窗（要多允許一次分享「這個分頁」）' : '擷取時只錄聲音'); };
   syncVpRec();
   $('capSel').value = LS('lt_cap') || 'tab'; $('capSel').onchange = e => { LS('lt_cap', e.target.value); if (e.target.value === 'screen') toast('下次擷取會分享整個螢幕：記得勾「同時分享系統音訊」，開始後按小視窗的「隱藏」'); };
   $('cutSel').value = LS('lt_cut') || 'mid'; $('cutSel').onchange = e => LS('lt_cut', e.target.value);
