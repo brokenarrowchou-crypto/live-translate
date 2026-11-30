@@ -157,7 +157,7 @@
     <option value="ko-KR">講者：한국어</option>
     <option value="en-US">講者：English</option>
     <option value="ja-JP">講者：日本語</option>
-    <option value="zh-TW">講者：繁體中文</option><option value="zh-CN">講者：簡體中文</option><option value="th-TH">講者：泰文</option>
+    <option value="zh-TW">講者：繁體中文</option><option value="zh-CN">講者：簡體中文</option><option value="yue-Hant-HK">講者：廣東話（香港）</option><option value="th-TH">講者：泰文</option>
   </select><select id="tgt" title="聽者語言（預設跟這台裝置的語言相同，可手動更換）">
     <option value="zh-TW">繁體中文（台灣）</option>
     <option value="zh-HK">繁體中文（香港）</option>
@@ -439,7 +439,7 @@ zrender/lib/zrender.js:
   $('tgt').value = [...$('tgt').options].some(o => o.value === savedTgt) ? savedTgt : deviceTgt();
   let savedSrc = ''; try { savedSrc = localStorage.getItem('lt_src') || ''; } catch(e){}
   $('src').value = [...$('src').options].some(o => o.value === savedSrc) ? savedSrc : 'auto';
-  const short = {'auto':'自動','ko-KR':'KO','en-US':'EN','ja-JP':'JA','th-TH':'TH','zh-TW':'繁中','zh-HK':'繁中(港)','zh-CN':'简中','en':'EN','ko':'KO','ja':'JA','vi':'VI','th':'TH','id':'ID','es':'ES','fr':'FR','de':'DE'};
+  const short = {'auto':'自動','ko-KR':'KO','en-US':'EN','ja-JP':'JA','th-TH':'TH','yue-Hant-HK':'粵','zh-TW':'繁中','zh-HK':'繁中(港)','zh-CN':'简中','en':'EN','ko':'KO','ja':'JA','vi':'VI','th':'TH','id':'ID','es':'ES','fr':'FR','de':'DE'};
   const updDir = () => { $('dir').textContent = `${short[$('src').value]} → ${$('tgt').value==='zh-TW'?'繁中':short[$('tgt').value]}`; translator=null; };
   $('src').onchange = () => { updDir(); try { localStorage.setItem('lt_src', $('src').value); } catch(e){}
     if (running){ stopRec(); if ($('src').value === 'auto') toast('自動判斷改用 Whisper：請再按一次「開始收音」'); else setTimeout(startRec, 300); }
@@ -449,7 +449,7 @@ zrender/lib/zrender.js:
   // 翻譯引擎與字幕位置（記住選擇）
   // 講者語言＝聽者語言 → 不需要翻譯，只做錄音／錄影與逐字稿
   const sameLang = () => { const a = $('src').value, b = $('tgt').value; if (a === 'auto') return false;
-    if (a === 'zh-TW') return b === 'zh-TW' || b === 'zh-HK'; if (a === 'zh-CN') return b === 'zh-CN'; return a.split('-')[0] === b; };
+    if (a === 'zh-TW') return b === 'zh-TW' || b === 'zh-HK'; if (a === 'yue-Hant-HK') return b === 'zh-HK'; if (a === 'zh-CN') return b === 'zh-CN'; return a.split('-')[0] === b; };
   const engMode = () => sameLang() ? 'none' : $('engSel').value;
   function applyView(){
     document.body.classList.toggle('eng-claude', engMode() === 'claude');
@@ -469,8 +469,8 @@ zrender/lib/zrender.js:
   applyView();
 
   // ---------- translation ----------
-  const apiCode = c => ({'zh-TW':'zh-Hant','zh-HK':'zh-Hant','zh-CN':'zh','en-US':'en','ko-KR':'ko','ja-JP':'ja','th-TH':'th'})[c] || c;
-  const gCode = c => ({'en-US':'en','ko-KR':'ko','ja-JP':'ja','th-TH':'th','zh-HK':'zh-TW'})[c] || c;
+  const apiCode = c => ({'zh-TW':'zh-Hant','zh-HK':'zh-Hant','zh-CN':'zh','en-US':'en','ko-KR':'ko','ja-JP':'ja','th-TH':'th','yue-Hant-HK':'yue'})[c] || c;
+  const gCode = c => ({'en-US':'en','ko-KR':'ko','ja-JP':'ja','th-TH':'th','yue-Hant-HK':'yue','zh-HK':'zh-TW'})[c] || c;
   async function getTranslator(){
     if ($('src').value === 'auto') return null;          // 來源自動判斷：改用 Google（sl=auto）
     const s = apiCode($('src').value), t = apiCode($('tgt').value), key = s+'>'+t;
@@ -595,7 +595,7 @@ zrender/lib/zrender.js:
   updClaude();
   if (!claudeKey()) $('keyBox').classList.add('open');
   const tgtName = () => ({'zh-TW':'Taiwan Traditional Chinese (台灣繁體中文). Use Taiwan vocabulary, never mainland terms or Simplified characters: 軟體 not 軟件, 品質 not 質量, 資訊 not 信息, 網路 not 網絡, 影片 not 視頻, 專案 not 項目, 滑鼠 not 鼠標, 計程車 not 出租車, 加護病房 not 重症監護室','zh-HK':'Hong Kong Traditional Chinese (香港繁體中文, Hong Kong wording)','zh-CN':'Simplified Chinese with mainland China vocabulary (软件, 质量, 信息, 网络, 视频, 项目; never Taiwan terms such as 軟體/品質/資訊/網路/影片/專案)','en':'English','ko':'Korean','ja':'Japanese','vi':'Vietnamese','th':'Thai','id':'Indonesian','es':'Spanish','fr':'French','de':'German'})[$('tgt').value];
-  const srcName = () => ({'auto':'an automatically detected language (identify it yourself; the speaker may switch languages)','ko-KR':'Korean','en-US':'English','ja-JP':'Japanese','zh-TW':'Chinese (Traditional; speaker from Taiwan / Hong Kong)','th-TH':'Thai','zh-CN':'Chinese (Simplified; speaker from mainland China — expect mainland terminology)'})[$('src').value];
+  const srcName = () => ({'auto':'an automatically detected language (identify it yourself; the speaker may switch languages)','ko-KR':'Korean','en-US':'English','ja-JP':'Japanese','zh-TW':'Chinese (Traditional; speaker from Taiwan / Hong Kong)','yue-Hant-HK':'Cantonese (Hong Kong). The recognizer outputs written Cantonese (係、嘅、唔、咗、佢、喺、冇) — understand it as spoken Cantonese and render natural target-language wording, not word-for-word','th-TH':'Thai','zh-CN':'Chinese (Simplified; speaker from mainland China — expect mainland terminology)'})[$('src').value];
   async function claudeCall(prompt, {model, maxTokens = 1000, tools} = {}){
     const body = {model: model || $('model').value, max_tokens: maxTokens, messages: [{role:'user', content: prompt}]};
     if (tools) body.tools = tools;
@@ -663,7 +663,7 @@ ${text}`;
   // ---------- 強制斷句：辨識中的句子太長時，先把前段送去翻譯 ----------
   let sentMap = {};
   const CUT = { short:{w:12,c:25}, mid:{w:20,c:40}, long:{w:35,c:70} };
-  const isCJK = t => $('src').value === 'auto' ? /[\u3040-\u30ff\uac00-\ud7af\u4e00-\u9fff\u0e00-\u0e7f]/.test(t || '') : /^(ko|ja|zh|th)/.test($('src').value);
+  const isCJK = t => $('src').value === 'auto' ? /[\u3040-\u30ff\uac00-\ud7af\u4e00-\u9fff\u0e00-\u0e7f]/.test(t || '') : /^(ko|ja|zh|th|yue)/.test($('src').value);
   function forceCut(pending){
     const mode = $('cutSel').value; if (mode === 'off' || !pending.trim()) return 0;
     const lim = CUT[mode];
@@ -920,7 +920,7 @@ ${text}`;
   if (LS('lt_wready') === $('wModel').value) $('wStat').textContent = '（已下載過，開會時會直接載入）';
   $('wDl').onclick = () => { wFiles = {}; $('wStat').textContent = '準備下載 Whisper…'; getWorker().postMessage({type:'load', model: $('wModel').value}); };
 
-  const W_LANG = {'en-US':'english', 'ko-KR':'korean', 'ja-JP':'japanese', 'zh-TW':'chinese', 'zh-CN':'chinese', 'th-TH':'thai', 'auto': null};
+  const W_LANG = {'en-US':'english', 'ko-KR':'korean', 'ja-JP':'japanese', 'zh-TW':'chinese', 'zh-CN':'chinese', 'th-TH':'thai', 'yue-Hant-HK':'chinese', 'auto': null};
   function cleanWhisper(t){
     t = (t || '').replace(/\s+/g, ' ').trim();
     if (!t) return '';
