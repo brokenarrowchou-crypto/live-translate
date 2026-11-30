@@ -447,11 +447,15 @@ zrender/lib/zrender.js:
   $('tgt').onchange = () => { updDir(); try { localStorage.setItem('lt_tgt', $('tgt').value); } catch(e){} toast('之後的句子會翻成：' + $('tgt').options[$('tgt').selectedIndex].text); }; updDir();
 
   // 翻譯引擎與字幕位置（記住選擇）
-  const engMode = () => $('engSel').value;
+  // 講者語言＝聽者語言 → 不需要翻譯，只做錄音／錄影與逐字稿
+  const sameLang = () => { const a = $('src').value, b = $('tgt').value; if (a === 'auto') return false;
+    if (a === 'zh-TW') return b === 'zh-TW' || b === 'zh-HK'; if (a === 'zh-CN') return b === 'zh-CN'; return a.split('-')[0] === b; };
+  const engMode = () => sameLang() ? 'none' : $('engSel').value;
   function applyView(){
     document.body.classList.toggle('eng-claude', engMode() === 'claude');
     document.body.classList.toggle('eng-google', engMode() === 'google');
     document.body.classList.toggle('eng-none', engMode() === 'none');
+    $('engSel').disabled = sameLang(); $('engSel').title = sameLang() ? '講者與聽者語言相同：不翻譯，只做逐字稿紀錄' : '要顯示哪一種翻譯';
     const fh = document.querySelector('#fC .fh'); if (fh) fh.firstChild.textContent = engMode() === 'none' ? '逐字稿（不翻譯）' : 'Claude 翻譯';
     document.body.classList.toggle('below', $('laySel').value === 'below');
     document.body.classList.toggle('mix', $('laySel').value === 'mix');
@@ -552,6 +556,8 @@ zrender/lib/zrender.js:
   }
   const occCheck = () => { if (/^zh/.test($('src').value) || /^zh/.test($('tgt').value)) loadOCC(); };
   $('src').addEventListener('change', occCheck); $('tgt').addEventListener('change', occCheck); occCheck();
+  const langView = () => { applyView(); if (sameLang()) toast('講者與聽者語言相同：不翻譯，只做逐字稿紀錄（可照常錄音／錄影）'); };
+  $('src').addEventListener('change', langView); $('tgt').addEventListener('change', langView); applyView();
   let carry = '', carryTimer = null;
   async function addFinal(text){
     text = text.trim(); if (!text) return;
