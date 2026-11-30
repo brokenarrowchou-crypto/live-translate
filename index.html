@@ -180,7 +180,7 @@
   <div class="brk"></div>
   <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" hidden title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="minBtn" title="回放錄音／錄影、校正逐字稿，產生完整版或整理版紀錄">📝 會議紀錄</button><button id="clear">清除</button></div>
   <div class="grp g-content" data-label="內容"><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
-  <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option><option value="none">📝 不翻譯：只記錄</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option><option value="mix">最新一句在下、先前在右</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
+  <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option><option value="none">📝 不翻譯：只記錄</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option><option value="mix">最新一句在下、先前在右</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><select id="ttsSel" title="把譯文唸出來，並選擇用哪個耳機或喇叭播放"><option value="off">🔇 不朗讀</option><option value="default">🔊 朗讀：系統預設</option></select><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
 </header>
 <div id="keyBox">
   <span>Anthropic API key：</span><input id="key" type="password" placeholder="sk-ant-…（只存在這台電腦的瀏覽器裡）">
@@ -569,13 +569,61 @@ zrender/lib/zrender.js:
     if (engMode() === 'none') return;
     if (engMode() !== 'claude') (async () => { const a = performance.now();
       try { s.tr = zhConv(await translate(text), $('tgt').value); s.eng = engine; } catch(e){ s.tr = '（翻譯失敗，請確認網路）'; }
-      s.ms = performance.now() - a; render(s); })();
+      s.ms = performance.now() - a; render(s); speakSeg(s, 'g'); })();
     if (claudeKey() && engMode() !== 'google') (async () => { const a = performance.now();
       try { s.cl = await claudeTranslate(text, t => { s.cl = t; render(s); }); ctx.push({src:text, tr:s.cl}); if (ctx.length>4) ctx.shift(); }
       catch(e){ s.cl = '（Claude 失敗：' + e.message + '）'; }
-      s.cms = performance.now() - a; render(s); })();
+      s.cms = performance.now() - a; render(s); speakSeg(s, 'c'); })();
   }
 
+  // ---------- 朗讀譯文（可選耳機／喇叭）----------
+  // Google 語音用 <audio> 播放，可用 setSinkId 指定輸出裝置；失敗時改用系統語音（只能走系統預設輸出）
+  const ttsAudio = new Audio(); let ttsQ = [], ttsBusy = false, ttsWarned = false;
+  const ttsLang = () => ({'zh-TW':'zh-TW','zh-HK':'yue','zh-CN':'zh-CN'})[$('tgt').value] || $('tgt').value;
+  async function fillTtsDevices(){
+    try {
+      const keep = $('ttsSel').value, devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      const sel = $('ttsSel'); [...sel.options].slice(2).forEach(o => o.remove());
+      devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = '🔊 朗讀：' + (d.label || ('輸出裝置 ' + (i + 1))); sel.appendChild(o); });
+      if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+    } catch(e){}
+  }
+  function ttsChunks(t){
+    const out = []; let cur = '';
+    for (const part of t.split(/(?<=[。！？!?；;，,、.])/)){ if ((cur + part).length > 180){ cur && out.push(cur); cur = part.slice(0, 180); } else cur += part; }
+    cur.trim() && out.push(cur); return out;
+  }
+  function speakSeg(s, which){
+    const dev = $('ttsSel').value; if (dev === 'off' || engMode() === 'none') return;
+    const m = engMode(), want = m === 'claude' ? 'c' : m === 'google' ? 'g' : (claudeKey() ? 'c' : 'g');
+    if (which !== want) return;
+    const txt = (which === 'c' ? s.cl : s.tr) || ''; if (!txt || /^（/.test(txt)) return;
+    ttsQ.push(...ttsChunks(txt));
+    if (ttsQ.length > 6) ttsQ = ttsQ.slice(-3);        // 唸太慢時跳過舊的，保持即時
+    pumpTts();
+  }
+  async function pumpTts(){
+    if (ttsBusy || !ttsQ.length) return; ttsBusy = true;
+    const t = ttsQ.shift(), dev = $('ttsSel').value, rate = 1.15;
+    const next = () => { ttsBusy = false; pumpTts(); };
+    try {
+      if (ttsAudio.setSinkId && ttsAudio.sinkId !== (dev === 'default' ? '' : dev)) await ttsAudio.setSinkId(dev === 'default' ? '' : dev);
+      ttsAudio.src = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(ttsLang())}&q=${encodeURIComponent(t)}`;
+      ttsAudio.playbackRate = rate;
+      await new Promise((res, rej) => { ttsAudio.onended = res; ttsAudio.onerror = rej; ttsAudio.play().catch(rej); });
+      next();
+    } catch(e){
+      // 備援：系統語音
+      if (!window.speechSynthesis){ next(); return; }
+      if (!ttsWarned && dev !== 'default'){ ttsWarned = true; toast('Google 語音無法播放，改用系統語音（只能從系統預設的喇叭／耳機出聲）'); }
+      const u = new SpeechSynthesisUtterance(t); u.lang = $('tgt').value === 'zh-HK' ? 'zh-HK' : $('tgt').value; u.rate = rate;
+      u.onend = next; u.onerror = next; speechSynthesis.speak(u);
+    }
+  }
+  $('ttsSel').onfocus = fillTtsDevices; $('ttsSel').onmousedown = fillTtsDevices;
+  $('ttsSel').onchange = e => { LS('lt_tts', e.target.value); ttsQ = []; try { ttsAudio.pause(); speechSynthesis.cancel(); } catch(_){}
+    if (e.target.value !== 'off') toast('會把譯文唸出來。用麥克風收音時請戴耳機，避免喇叭的聲音又被收進去'); };
+  fillTtsDevices().then(() => { const v = LS('lt_tts'); if (v && [...$('ttsSel').options].some(o => o.value === v)) $('ttsSel').value = v; });
   // ---------- Claude ----------
   const ctx = [];
   const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch(e){ return ''; } };
