@@ -210,6 +210,7 @@
     <div><b>② 本機檔案</b>：<input type="file" id="vidFile" accept="video/*,audio/*"></div>
     <div><b>③ 線上會議連結</b>（Google Meet、Webex、Zoom、Teams）</div>
     <div style="display:flex;gap:8px"><input id="meetUrl" placeholder="貼上會議連結，例：https://meet.google.com/abc-defg-hij" style="flex:1;font:inherit;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:8px"><button id="meetGo">開啟會議</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px"><b>同步存檔：</b><label style="cursor:pointer"><input type="radio" name="vpRec" value="audio"> 只錄聲音</label><label style="cursor:pointer"><input type="radio" name="vpRec" value="video"> 錄下整個即時翻譯視窗（畫面＋聲音）</label></div>
     <div style="color:var(--muted);font-size:13px;line-height:1.6">本機檔案、可直接播放的影片網址：按播放就自動開始錄音與翻譯，不用任何授權。<br>YouTube／Vimeo：第一次播放前要按一次「允許擷取這個分頁的聲音」，在 Chrome 的視窗選「這個分頁」並保持「分享分頁音訊」勾選。<br>暫停影片時，錄音與翻譯也會暫停。</div>
     <div style="text-align:right"><button id="vidClose">取消</button></div>
   </div>
@@ -542,7 +543,10 @@ zrender/lib/zrender.js:
   const ctx = [];
   const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch(e){ return ''; } };
   const claudeKey = () => $('key').value.trim();
-  $('recSel').value = LS('lt_rec') || 'audio'; $('recSel').onchange = e => { LS('lt_rec', e.target.value); toast(e.target.value === 'video' ? '下次開始收音／擷取時會錄影整個翻譯頁面（要多允許一次分享「這個分頁」）' : '之後只錄聲音'); };
+  const syncVpRec = () => document.querySelectorAll('input[name=vpRec]').forEach(r => r.checked = r.value === $('recSel').value);
+  document.querySelectorAll('input[name=vpRec]').forEach(r => r.onchange = () => { $('recSel').value = r.value; $('recSel').onchange({target: $('recSel')}); });
+  $('recSel').value = LS('lt_rec') || 'audio'; $('recSel').onchange = e => { LS('lt_rec', e.target.value); syncVpRec(); toast(e.target.value === 'video' ? '擷取線上會議／影片時，會錄下整個即時翻譯視窗（要多允許一次分享「這個分頁」）' : '擷取時只錄聲音'); };
+  syncVpRec();
   $('capSel').value = LS('lt_cap') || 'tab'; $('capSel').onchange = e => { LS('lt_cap', e.target.value); if (e.target.value === 'screen') toast('下次擷取會分享整個螢幕：記得勾「同時分享系統音訊」，開始後按小視窗的「隱藏」'); };
   $('cutSel').value = LS('lt_cut') || 'mid'; $('cutSel').onchange = e => LS('lt_cut', e.target.value);
   $('course').value = LS('lt_course'); $('course').oninput = e => LS('lt_course', e.target.value);
