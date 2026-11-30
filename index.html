@@ -61,7 +61,9 @@
   body.split #frames{flex-direction:column;min-width:260px;border-left:2px solid #8a5cf6}
   body.split .frame{border-left:none}
   body.split #fG{border-top:2px solid var(--line)}
-  body.eng-claude #fG, body.eng-google #fC{display:none!important}
+  body.eng-claude #fG, body.eng-google #fC, body.eng-none #fG{display:none!important}
+  body.eng-none #fC .src, body.eng-none #fC .fh small, body.eng-none #keyHint{display:none!important}
+  body.eng-none #fC{display:flex!important}
   body.eng-claude.split #fC, body.eng-google.split #fG{border-top:none}
   /* 字幕放在影片下方 */
   body.below.split #stage{flex-direction:column}
@@ -163,9 +165,9 @@
     <option value="off">斷句：關閉</option>
   </select></div>
   <div class="brk"></div>
-  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="clear">清除</button></div>
+  <div class="grp g-class" data-label="課堂"><input id="course" placeholder="課堂名稱（選填）" title="存檔檔名：西元日期_課堂名稱_開始時刻" class="course"><select id="recSel" title="線上會議／影片／網頁擷取時的存檔方式（麥克風請用「開始收音」或「開始錄影」）"><option value="audio">擷取時：只錄聲音</option><option value="video">擷取時：錄下翻譯頁面</option></select><button id="endBtn" style="background:#3b1d24;border-color:var(--warn);color:#ffb4a8;font-weight:700">🏁 本課堂結束</button><button id="minBtn" title="回放錄音／錄影、校正逐字稿，產生完整版或整理版紀錄">📝 會議紀錄</button><button id="clear">清除</button></div>
   <div class="grp g-content" data-label="內容"><button id="agBtn" title="上傳議程 PDF 或貼上網址，依時間自動對應場次">📅 議程</button><span id="agNow" style="font-size:13px;color:#ffd98a;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="點這裡選擇場次"></span></div>
-  <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
+  <div class="grp g-view" data-label="顯示"><select id="engSel" title="要顯示哪一種翻譯"><option value="both">Claude＋Google</option><option value="claude">只用 Claude</option><option value="google">只用 Google</option><option value="none">📝 不翻譯：只記錄</option></select><select id="laySel" title="翻譯框放在影片／投影片的哪一邊"><option value="right">字幕在右</option><option value="below">字幕在下</option></select><button id="down">A−</button><button id="up">A+</button><button id="togSrc">原文 ✓</button><button id="fsBtn" title="全螢幕（隱藏 Chrome 工具列），快捷鍵 F11 或 F">⛶ 全螢幕</button><button id="keyBtn">🔑 Claude</button></div>
 </header>
 <div id="keyBox">
   <span>Anthropic API key：</span><input id="key" type="password" placeholder="sk-ant-…（只存在這台電腦的瀏覽器裡）">
@@ -433,6 +435,8 @@ zrender/lib/zrender.js:
   function applyView(){
     document.body.classList.toggle('eng-claude', engMode() === 'claude');
     document.body.classList.toggle('eng-google', engMode() === 'google');
+    document.body.classList.toggle('eng-none', engMode() === 'none');
+    const fh = document.querySelector('#fC .fh'); if (fh) fh.firstChild.textContent = engMode() === 'none' ? '逐字稿（不翻譯）' : 'Claude 翻譯';
     document.body.classList.toggle('below', $('laySel').value === 'below');
     try { localStorage.setItem('lt_eng', engMode()); localStorage.setItem('lt_lay', $('laySel').value); } catch(e){}
     if (typeof renderDeck === 'function') setTimeout(renderDeck, 0);
@@ -486,7 +490,8 @@ zrender/lib/zrender.js:
     const sc = atBottom(outC), sg = atBottom(outG);
     const c = item(outC, 'c'+s.id), g = item(outG, 'g'+s.id);
     const zc = c.querySelector('.zh'), zg = g.querySelector('.zh');
-    zc.textContent = s.cl || (claudeKey() ? 'Claude 翻譯中…' : '（未設定 Claude API key）'); zc.classList.toggle('pending', !s.cl);
+    if (engMode() === 'none'){ zc.textContent = s.src; zc.classList.remove('pending'); }
+    else { zc.textContent = s.cl || (claudeKey() ? 'Claude 翻譯中…' : '（未設定 Claude API key）'); zc.classList.toggle('pending', !s.cl); }
     zg.textContent = s.tr || 'Google 翻譯中…'; zg.classList.toggle('pending', !s.tr);
     c.querySelector('.src').textContent = s.src; g.querySelector('.src').textContent = s.src;
     c.querySelector('.meta').textContent = `${clock(s.t)}｜${rel(s.t, s.pz)}${s.cms?`　${(s.cms/1000).toFixed(1)}s`:''}`;
@@ -522,6 +527,7 @@ zrender/lib/zrender.js:
     const short = isCJK(text) ? text.replace(/\s/g,'').length < 6 : text.split(/\s+/).length < 4;
     if (short && !/[.?!。？！]$/.test(text)){ carry = text; carryTimer = setTimeout(() => { const c = carry; carry = ''; if (c) addFinal(c + '.'); }, 6000); return; }
     const s = {id:++n, src:text, tr:'', cl:'', t:Date.now(), ms:0, cms:0, eng:'', pz:pausedNow()}; segs.push(s); render(s);
+    if (engMode() === 'none') return;
     if (engMode() !== 'claude') (async () => { const a = performance.now();
       try { s.tr = zhConv(await translate(text), $('tgt').value); s.eng = engine; } catch(e){ s.tr = '（翻譯失敗，請確認網路）'; }
       s.ms = performance.now() - a; render(s); })();
@@ -1486,6 +1492,7 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
     const L = [`# ${title}`, '', `- 日期：${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`, `- 收音開始：${t0?clock(t0):'-'}`, `- 演講主題：${$('topic').value.trim() || '-'}`,
       `- 語言：${$('src').options[$('src').selectedIndex].text.replace('講者：','')} → ${$('tgt').options[$('tgt').selectedIndex].text}`, `- 句數：${segs.length}`,
       `- 時間戳格式：[實際時間｜錄音檔中的位置]`, '', '---', ''];
+    if (engMode() === 'none'){ for (const s of segs) L.push(`**[${rel(s.t, s.pz)}]** ${s.src}`, ''); return L.join('\n'); }
     for (const s of segs){ L.push(`**[${clock(s.t)}｜${rel(s.t, s.pz)}]**  `, `- Claude：${s.cl || '-'}${s.cms?`（${(s.cms/1000).toFixed(1)}s）`:''}`, `- Google：${s.tr || '-'}${s.ms?`（${(s.ms/1000).toFixed(1)}s）`:''}`, '', `> ${s.src}`, ''); }
     return L.join('\n');
   }
@@ -1505,6 +1512,7 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
       else { base = ans.base; wantMedia = ans.media; wantMd = ans.md; }
       if (!ans) wantMedia = wantMd = false;
     }
+    if (!silent && audio && audio.size){ lastRec = {blob: audio, ext: audioExt, base, segs: segs.map(x => ({sec: relSec(x), text: x.src}))}; }
     if (wantMd) download(new Blob([buildMd()], {type:'text/markdown'}), base + '.md');
     if (wantMedia) setTimeout(() => download(audio, `${base}.${audioExt}`), 600);
     saved = true;
@@ -1541,6 +1549,161 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
     });
   }
   $('endBtn').onclick = () => endClass(false);
+  // ================= 會議／課堂紀錄：回放、校正、重新辨識、產生完整版／整理版 =================
+  let lastRec = null;
+  const relSec = x => { if (!t0) return 0; return Math.max(0, Math.round((x.t - t0 - (x.pz || 0)) / 1000)); };
+  const hms = sec => `${pad(Math.floor(sec/3600))}:${pad(Math.floor(sec/60)%60)}:${pad(Math.floor(sec%60))}`;
+  let RV = null;   // review state
+  function openReview(){
+    const cur = segs.length ? segs.map(x => ({sec: relSec(x), text: x.src})) : null;
+    const w = document.createElement('div'); w.id = 'rvWrap';
+    w.style.cssText = 'position:fixed;inset:0;z-index:45;background:var(--bg,#0f0d16);display:flex;flex-direction:column';
+    w.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)">
+        <b style="font-size:16px;margin-right:6px">📝 會議／課堂紀錄</b>
+        <select id="rvKind"><option value="meeting">會議</option><option value="class">課堂／演講</option></select>
+        <button id="rvLoadMedia">📂 開啟錄音／錄影檔</button><input type="file" id="rvMediaFile" accept="audio/*,video/*,.webm,.m4a,.mp3,.mp4,.wav" hidden>
+        <button id="rvLoadMd">📂 開啟逐字稿 .md</button><input type="file" id="rvMdFile" accept=".md,.txt" hidden>
+        <span style="width:1px;height:22px;background:var(--line)"></span>
+        <button id="rvRedo" title="用 Whisper 把整個檔案重新辨識一次，通常比現場辨識準">🔁 重新辨識整個檔案</button>
+        <button id="rvFull" class="primary">📄 產生完整版</button>
+        <button id="rvSum" class="primary">🗂 產生整理版</button>
+        <button id="rvDlTr">⬇ 逐字稿 .md</button>
+        <span id="rvStat" style="color:var(--muted);font-size:13px"></span>
+        <button id="rvClose" style="margin-left:auto">✕ 關閉</button>
+      </div>
+      <div style="flex:1;display:flex;min-height:0">
+        <div style="flex:1 1 50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;min-width:0">
+          <video id="rvMedia" controls style="max-width:100%;max-height:100%;width:100%"></video>
+          <div id="rvNoMedia" style="color:#888;padding:20px;text-align:center">還沒有影音檔：按「📂 開啟錄音／錄影檔」<br>（本頁剛結束的課堂會自動帶入）</div>
+        </div>
+        <div style="flex:1 1 50%;display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--line)">
+          <div style="padding:6px 12px;color:var(--muted);font-size:12px">點時間跳到該處播放；直接點文字可修改。播放時目前這句會亮起。</div>
+          <div id="rvList" style="flex:1;overflow:auto;padding:0 12px 20px"></div>
+        </div>
+      </div>`;
+    document.body.appendChild(w);
+    RV = {lines: [], media: null, name: ''};
+    $('rvKind').value = LS('lt_rvkind') || 'meeting'; $('rvKind').onchange = e => LS('lt_rvkind', e.target.value);
+    $('rvClose').onclick = () => { if (RV && RV.url) URL.revokeObjectURL(RV.url); w.remove(); RV = null; };
+    $('rvLoadMedia').onclick = () => $('rvMediaFile').click();
+    $('rvMediaFile').onchange = e => { const f = e.target.files[0]; if (f) setMedia(f, f.name.replace(/\.[^.]+$/, '')); };
+    $('rvLoadMd').onclick = () => $('rvMdFile').click();
+    $('rvMdFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const L = parseMd(await f.text()); if (!L.length){ toast('這個 .md 讀不到時間戳'); return; } RV.lines = L; drawLines(); if (!RV.name) RV.name = f.name.replace(/\.[^.]+$/, ''); };
+    $('rvRedo').onclick = redoWhisper;
+    $('rvFull').onclick = () => makeMinutes('full');
+    $('rvSum').onclick = () => makeMinutes('sum');
+    $('rvDlTr').onclick = () => { if (!RV.lines.length) return toast('還沒有逐字稿'); download(new Blob([linesMd()], {type:'text/markdown'}), (RV.name || 'transcript') + '_逐字稿.md'); };
+    $('rvMedia').ontimeupdate = hiCur;
+    if (lastRec){ setMedia(lastRec.blob, lastRec.base); RV.lines = lastRec.segs.slice(); }
+    else if (cur) RV.lines = cur;
+    drawLines();
+  }
+  function setMedia(blob, name){
+    if (RV.url) URL.revokeObjectURL(RV.url);
+    RV.media = blob; RV.name = name || RV.name; RV.url = URL.createObjectURL(blob);
+    $('rvMedia').src = RV.url; $('rvNoMedia').style.display = 'none';
+  }
+  function parseMd(t){
+    const out = [];
+    for (const m of t.matchAll(/\*\*\[(?:[\d:]+｜)?(\d\d):(\d\d):(\d\d)\]\*\*\s*([^\n]*)(?:\n(?:- [^\n]*\n)*\n?> ([^\n]+))?/g)){
+      const sec = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]); const text = (m[5] || m[4] || '').trim(); if (text) out.push({sec, text});
+    }
+    return out;
+  }
+  function drawLines(){
+    const L = $('rvList'); L.innerHTML = '';
+    RV.lines.forEach((x, i) => {
+      const d = document.createElement('div'); d.className = 'rvl'; d.dataset.i = i;
+      d.style.cssText = 'display:flex;gap:10px;padding:6px 4px;border-bottom:1px solid #ffffff10;border-radius:6px';
+      d.innerHTML = `<a style="color:#8a83a8;cursor:pointer;font-variant-numeric:tabular-nums;flex:none">${hms(x.sec)}</a><div contenteditable="true" spellcheck="false" style="flex:1;outline:none;line-height:1.6"></div>`;
+      d.lastChild.textContent = x.text;
+      d.firstChild.onclick = () => { const v = $('rvMedia'); if (v.src){ v.currentTime = Math.max(0, x.sec - 1); v.play().catch(() => {}); } };
+      d.lastChild.oninput = () => { x.text = d.lastChild.textContent; };
+      L.appendChild(d);
+    });
+    $('rvStat').textContent = RV.lines.length ? `${RV.lines.length} 句` : '沒有逐字稿：可「重新辨識整個檔案」產生';
+  }
+  function hiCur(){
+    const t = $('rvMedia').currentTime; let k = -1;
+    RV.lines.forEach((x, i) => { if (x.sec <= t + 0.5) k = i; });
+    document.querySelectorAll('.rvl').forEach(d => d.style.background = (+d.dataset.i === k) ? '#8a5cf633' : '');
+    if (k >= 0 && RV.follow !== k){ RV.follow = k; const el = document.querySelector(`.rvl[data-i="${k}"]`); el && !$('rvMedia').paused && el.scrollIntoView({block:'center', behavior:'smooth'}); }
+  }
+  const linesMd = () => `# ${RV.name || '逐字稿'}\n\n` + RV.lines.map(x => `**[${hms(x.sec)}]** ${x.text}`).join('\n\n') + '\n';
+  // ---- 用 Whisper 重新辨識整個檔案（在瀏覽器內，不上傳）----
+  async function redoWhisper(){
+    if (!RV.media) return toast('請先開啟錄音／錄影檔');
+    if (RV.busy) return;
+    if (RV.lines.length && !confirm('重新辨識會取代右邊目前的逐字稿（你手動改過的字也會被取代）。繼續？')) return;
+    RV.busy = true; const st = $('rvStat');
+    try {
+      st.textContent = '解碼影音檔中…';
+      const ac = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 16000});
+      const buf = await ac.decodeAudioData(await RV.media.arrayBuffer()); ac.close();
+      let pcm = buf.getChannelData(0);
+      if (buf.numberOfChannels > 1){ const b = buf.getChannelData(1); const m = new Float32Array(pcm.length); for (let i = 0; i < m.length; i++) m[i] = (pcm[i] + b[i]) / 2; pcm = m; }
+      // 以 20 秒左右為一段，切在最安靜的地方
+      const SR = 16000, cuts = [0]; let pos = 0;
+      while (pos + 25 * SR < pcm.length){
+        let best = pos + 20 * SR, bestE = Infinity;
+        for (let i = pos + 15 * SR; i < pos + 25 * SR; i += SR / 10){ let e = 0; for (let j = i; j < i + SR / 10; j++) e += pcm[j] * pcm[j]; if (e < bestE){ bestE = e; best = i; } }
+        cuts.push(best); pos = best;
+      }
+      cuts.push(pcm.length);
+      const model = $('wModel').value, lang = W_LANG[$('src').value] || null;
+      const wk = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], {type:'text/javascript'})), {type:'module'});
+      const ask = (audio, id) => new Promise((res, rej) => { wk.onmessage = e => { const m = e.data; if (m.type === 'progress'){ const p = m.p || {}; if (p.status === 'progress' && p.file) st.textContent = `下載 Whisper 中… ${Math.round((p.progress || 0))}%`; return; } if (m.type === 'ready') return; if (m.type === 'error') rej(new Error(m.msg)); else if (m.id === id) res(m.text); }; wk.postMessage({type:'run', id, model, lang, audio}); });
+      const out = [], t1 = performance.now();
+      for (let k = 0; k + 1 < cuts.length; k++){
+        if (!RV) break;
+        const a = cuts[k], b = cuts[k + 1];
+        let txt = await ask(pcm.slice(a, b), k);
+        txt = cleanWhisper(txt); if (txt && /^zh/.test($('src').value)) txt = zhConv(txt, $('src').value);
+        if (txt) out.push({sec: Math.round(a / SR), text: txt});
+        const done = (k + 1) / (cuts.length - 1), el = (performance.now() - t1) / 1000;
+        st.textContent = `重新辨識中… ${Math.round(done * 100)}%（約剩 ${Math.max(1, Math.round(el / done * (1 - done) / 60))} 分鐘）`;
+        if (RV){ RV.lines = out.slice(); if (k % 3 === 0) drawLines(); }
+      }
+      wk.terminate();
+      if (RV){ RV.lines = out; drawLines(); st.textContent = `✓ 重新辨識完成，共 ${out.length} 段`; }
+    } catch(e){ st.textContent = '⚠ 重新辨識失敗：' + e.message; }
+    if (RV) RV.busy = false;
+  }
+  // ---- Claude 產生完整版／整理版 ----
+  async function makeMinutes(kind){
+    if (!claudeKey()) return toast('需要 Claude API key（按 🔑 Claude 設定）');
+    if (!RV.lines.length) return toast('還沒有逐字稿');
+    const isClass = $('rvKind').value === 'class';
+    const outLang = tgtName();   // 紀錄用「聽者語言」那一欄的語言
+    const tr = RV.lines.map(x => `[${hms(x.sec)}] ${x.text}`).join('\n');
+    const D = DOMAINS[$('domain').value] || DOMAINS.medical;
+    const head = `Below is a speech-recognition transcript of a ${isClass ? 'lecture / class' : 'meeting'} (title: "${RV.name || '-'}", topic: "${$('topic').value.trim() || '-'}", field: ${D.field}). It may contain recognition errors, fillers, repeated words, and wrong word boundaries. There is no speaker labelling.
+Write the result in ${outLang}. ${D.terms} Keep English words or phrases that speakers used in English. Do not invent facts, names, numbers or decisions that are not supported by the transcript; mark uncertain words with (?) instead of guessing. Output Markdown only, no preamble.`;
+    const task = kind === 'full'
+      ? `TASK — 完整版逐字紀錄 (clean verbatim): Rewrite the whole transcript faithfully from start to end, nothing summarised or omitted. Fix obvious recognition errors from context, remove fillers (嗯、那個、uh、you know) and false starts, add punctuation, and group into paragraphs by topic. Start each paragraph with its starting timestamp in bold, e.g. **[00:12:30]**. Where the speaker obviously changes (a question and an answer), start a new paragraph and write 「（另一位發言）」. Begin with a single line "# 完整版逐字紀錄：<title>".`
+      : isClass
+      ? `TASK — 整理版課堂筆記: Produce structured lecture notes with these sections: # 課堂筆記：<title> / ## 一句話摘要 / ## 重點整理 (bulleted, grouped by sub-topic, each bullet followed by its timestamp like [00:12:30]) / ## 重要名詞與定義 / ## 數據與證據 (studies, numbers, doses cited; exact as spoken) / ## 講者的建議或結論 / ## 問答 (if any) / ## 待查證或聽不清楚的地方.`
+      : `TASK — 整理版會議紀錄: Produce formal meeting minutes with these sections: # 會議紀錄：<title> / ## 會議摘要 (3–5 lines) / ## 討論事項 (one subsection per agenda topic, key points as bullets with timestamps like [00:12:30]) / ## 決議事項 (numbered; only decisions clearly made) / ## 待辦事項 (Markdown table: 事項 | 負責人 | 期限 | 時間戳 — write 「未指定」 when not said) / ## 待確認或有疑義事項.`;
+    const st = $('rvStat'); st.textContent = (kind === 'full' ? '產生完整版中…' : '產生整理版中…') + '（長的會議需要一兩分鐘）';
+    try {
+      const txt = await claudeCall(`${head}\n\n${task}\n\n<transcript>\n${tr}\n</transcript>`, {model: 'claude-sonnet-5-5', maxTokens: 16000});
+      st.textContent = '✓ 完成';
+      showResult(kind === 'full' ? '完整版' : '整理版', txt);
+    } catch(e){ st.textContent = '⚠ 失敗：' + e.message; }
+  }
+  function showResult(label, txt){
+    const w = document.createElement('div');
+    w.style.cssText = 'position:fixed;inset:0;z-index:50;background:#000a;display:flex;align-items:center;justify-content:center';
+    w.innerHTML = `<div style="width:min(900px,94vw);height:min(86vh,900px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;gap:8px;align-items:center"><b style="font-size:16px">${label}</b><span style="color:var(--muted);font-size:12px">可直接修改後再下載</span><span style="flex:1"></span><button id="rsCopy">📋 複製</button><button id="rsDl" class="primary">⬇ 下載 .md</button><button id="rsX">✕</button></div>
+      <textarea id="rsTxt" style="flex:1;font:14px/1.7 inherit;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:12px;resize:none"></textarea></div>`;
+    document.body.appendChild(w); w.querySelector('#rsTxt').value = txt;
+    w.querySelector('#rsX').onclick = () => w.remove();
+    w.querySelector('#rsCopy').onclick = () => navigator.clipboard.writeText(w.querySelector('#rsTxt').value).then(() => toast('已複製'));
+    w.querySelector('#rsDl').onclick = () => download(new Blob([w.querySelector('#rsTxt').value], {type:'text/markdown'}), `${RV && RV.name || '紀錄'}_${label}.md`);
+  }
+  $('minBtn').onclick = openReview;
   const markDirty = () => { saved = false; };
   new MutationObserver(markDirty).observe($('outG'), {childList:true});
   window.addEventListener('beforeunload', e => { if (!saved || (mr && mr.state === 'recording')){ e.preventDefault(); e.returnValue = ''; } });
