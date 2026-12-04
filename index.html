@@ -970,6 +970,24 @@ ${text}`;
   let recActive = 0, recRun = 0;
   // fix-webm-duration 會把 Segment 與第一個 Cluster 的長度寫成「到檔尾」，造成 Cluster 包住其他 Cluster，部分播放器打不開。
   // 這裡把它們改回「長度未知」（Chrome 原本的寫法），只保留補上的總長度。
+  // 存檔前自我檢查：Segment 與第一個 Cluster 必須是「長度未知」，且有 Info／Tracks；不合格就存原始檔（可播放，只是不能拖進度條）
+  async function webmLooksOk(blob){
+    try {
+      const h = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+      const vint = (i, isId) => { const f = h[i]; let l = 1, m = 0x80; while (l < 8 && !(f & m)){ m >>= 1; l++; } let v = isId ? f : f & (m - 1), ones = (f & (m - 1)) === (m - 1); for (let k = 1; k < l; k++){ v = v * 256 + h[i + k]; ones = ones && h[i + k] === 0xff; } return {v, l, ones}; };
+      if (vint(0, true).v !== 0x1A45DFA3) return false;
+      let i = 0, seen = {}, guard = 0;
+      while (i < h.length - 12 && guard++ < 64){
+        const id = vint(i, true), sz = vint(i + id.l);
+        if (id.v === 0x18538067){ if (!sz.ones) return false; seen.seg = 1; i += id.l + sz.l; continue; }
+        if (id.v === 0x1549A966) seen.info = 1;
+        if (id.v === 0x1654AE6B) seen.tracks = 1;
+        if (id.v === 0x1F43B675) return !!(sz.ones && seen.seg && seen.info && seen.tracks);
+        i += id.l + sz.l + sz.v;
+      }
+      return false;
+    } catch(e){ return false; }
+  }
   async function unknownSizes(blob){
     const head = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
     const vint = (i, isId) => { const f = head[i]; let l = 1, m = 0x80; while (l < 8 && !(f & m)){ m >>= 1; l++; } let v = isId ? f : f & (m - 1); for (let k = 1; k < l; k++) v = v * 256 + head[i + k]; return {v, l}; };
@@ -989,7 +1007,7 @@ ${text}`;
       if (!mr || mr.state === 'inactive'){ res(null); return; }
       mr.onstop = async () => { if (recRun) recActive += Date.now() - recRun; recRun = 0; let b = new Blob(chunks, {type: mr.mimeType || 'audio/webm'});
         // 補上影片長度，存下來的檔才能拖曳進度條、快轉
-        if (/webm/.test(b.type) && window.ysFixWebmDuration && recActive > 0){ try { setSt('整理錄影檔中…'); b = await ysFixWebmDuration(b, recActive, {logger:false}); b = await unknownSizes(b); } catch(e){} } media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); stopCam(); mr = null; media = null; res(b); };
+        if (/webm/.test(b.type) && window.ysFixWebmDuration && recActive > 0){ try { setSt('整理錄影檔中…'); const raw = b; b = await ysFixWebmDuration(b, recActive, {logger:false}); b = await unknownSizes(b); if (!(await webmLooksOk(b))) b = raw; } catch(e){} } media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); stopCam(); mr = null; media = null; res(b); };
       mr.stop();
     });
   }
