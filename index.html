@@ -885,7 +885,10 @@ ${text}`;
     if (pgVideo) return true;
     if (pgPending) return pgPending;
     return pgPending = (async () => { try {
-      pgStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15}, audio:false, preferCurrentTab:true, selfBrowserSurface:'include'});
+      // 已在擷取這個分頁（例如左邊的 YouTube）時共用同一個擷取，只會有一條共用提示
+      if (meetOn && meetThisTab && meetStream && meetStream.getVideoTracks().length && meetStream.getVideoTracks()[0].readyState === 'live')
+        pgStream = new MediaStream(meetStream.getVideoTracks().map(t => t.clone()));
+      else pgStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15}, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, preferCurrentTab:true, selfBrowserSurface:'include'});
       pgVideo = document.createElement('video'); pgVideo.muted = true; pgVideo.srcObject = pgStream; await pgVideo.play().catch(() => {});
       pgStream.getVideoTracks()[0].onended = () => { pgVideo = null; toast('已停止錄下畫面（聲音仍繼續錄）'); };
       pgBtn && pgBtn.remove(); pgBtn = null; toast('開始錄影：整個翻譯頁面＋聲音');
@@ -1105,6 +1108,7 @@ ${text}`;
   }
 
   let capPaused = false, meetFromMic = false;
+  let meetThisTab = false;
   let meetOn = false, meetStream = null, meetCtx = null, meetNode = null, meetLevel = 0, meetTick = null, wMsg = '';
   function meetStatusLine(){
     if (!meetOn) return;
@@ -1130,6 +1134,9 @@ ${text}`;
       const msg = '這台裝置（手機／平板）的瀏覽器不支援擷取分頁或系統聲音。請改用電腦版 Chrome；手機上可用「🎬 線上會議／影片 → 本機檔案」，或「🎙 開始收音」讓麥克風聽外放的聲音。';
       setSt('⚠ ' + msg); toast(msg); return;
     }
+    // 已經在錄這個分頁的畫面（含聲音）時，直接共用同一個擷取，不再跳第二條「分頁共用中」提示
+    if (!st && opts.thisTab && pgStream && pgStream.getAudioTracks().length && pgStream.getAudioTracks()[0].readyState === 'live')
+      st = new MediaStream([...pgStream.getVideoTracks(), ...pgStream.getAudioTracks()].map(t => t.clone()));
     let capCtl = null;
     try { if (!opts.thisTab && window.CaptureController){ capCtl = new CaptureController(); } } catch(_){ capCtl = null; }
     if (!st) try {
@@ -1144,7 +1151,7 @@ ${text}`;
       st.getTracks().forEach(t => t.stop()); try{ meetCtx && meetCtx.close(); }catch(_){} meetCtx = null;
       setSt('⚠ 沒有擷取到聲音：YouTube 請選該分頁並勾選「同時分享分頁音訊」；會議 app 請選整個螢幕並勾選「分享系統音訊」'); toast('請重新按「網頁／視窗」，記得勾選分享音訊'); return;
     }
-    meetStream = st; meetOn = true; updMeet();
+    meetStream = st; meetOn = true; meetThisTab = !!opts.thisTab; updMeet();
     if (!opts.stream && !opts.thisTab && st.getVideoTracks().length) showMeetVideo(st);
     st.getVideoTracks().forEach(t => t.onended = stopMeeting);
     st.getAudioTracks()[0].onended = stopMeeting;
