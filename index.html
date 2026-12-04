@@ -565,6 +565,7 @@ zrender/lib/zrender.js:
   let carry = '', carryTimer = null;
   async function addFinal(text){
     text = text.trim(); if (!text) return;
+    setTimeout(refineDomain, 0);
     if (/^zh/.test($('src').value)) text = zhConv(text, $('src').value);
     text = (carry ? carry + ' ' : '') + text; carry = ''; clearTimeout(carryTimer);
     const short = isCJK(text) ? text.replace(/\s/g,'').length < 6 : text.split(/\s+/).length < 4;
@@ -691,6 +692,49 @@ zrender/lib/zrender.js:
     general: {field:'everyday', setting:'a general meeting or talk', terms:'Keep proper nouns (people, companies, products, places) in their commonly used form.'}
   };
   $('domain').value = LS('lt_domain') || 'medical';
+  // ---- 影片標題 → 講題名稱；並自動判斷領域 ----
+  function applyVideoTitle(t){
+    t = (t || '').trim(); if (!t) return;
+    const prevAuto = LS('lt_course_auto') === $('course').value;
+    if (!$('course').value.trim() || prevAuto){ $('course').value = t.slice(0, 80); LS('lt_course', $('course').value); LS('lt_course_auto', $('course').value); }
+    $('topic').value = t; LS('lt_topic', t);
+    domRefined = false; autoDomain(t);
+  }
+  const DOM_KW = {
+    medical: /\b(pain|nerve|block|injection|ultrasound|scan|surgery|surgical|anesth|clinic|patient|disease|syndrome|therapy|drug|dose|opioid|tear|tendon|muscle|cuff|spine|lumbar|cervical|knee|shoulder|cancer|diagnos|medical|medicine|health|physio|rehab|mri|ct\b|ecg|cardio|neuro)|醫|疼痛|神經|注射|超音波|手術|麻醉|病|藥|診|健康|復健/i,
+    finance: /\b(stock|market|invest|etf|fund|bond|yield|rate|fed|inflation|earnings|eps|revenue|valuation|dividend|portfolio|trading|crypto|bitcoin|economy|economic|gdp|bank|nasdaq|s&p|dow|ipo|usic|bull|bear|\d+%)|股|基金|投資|財經|經濟|利率|通膨|營收|股息|財報|匯率|台積電|美股|台股/i,
+    tech: /\b(ai|gpt|llm|claude|openai|nvidia|gpu|chip|semiconductor|software|code|coding|programming|python|javascript|app|cloud|data|machine learning|robot|startup|apple|google|microsoft|iphone|tesla)\b|科技|人工智慧|晶片|半導體|程式|軟體|雲端|機器人/i,
+    law: /\b(law|legal|court|lawsuit|attorney|lawyer|contract|regulation|compliance|gdpr|patent|litigation|supreme court|statute)\b|法律|法院|訴訟|律師|合約|法規|專利/i,
+    art: /\b(art|museum|painting|music|concert|film|cinema|poetry|literature|history|culture|design|architecture|opera|ballet|exhibition|curator)\b|藝術|美術|音樂|電影|文學|歷史|文化|設計|建築|展覽/i,
+  };
+  function guessDomain(t){
+    let best = 'general', n = 0;
+    for (const [k, re] of Object.entries(DOM_KW)){ const m = (t.match(new RegExp(re.source, 'gi')) || []).length; if (m > n){ n = m; best = k; } }
+    return best;
+  }
+  const DOM_NAME = {medical:'醫學', finance:'財經', tech:'科技／資訊', law:'法律', art:'藝術／人文', general:'一般'};
+  let domAuto = false, domRefined = false;
+  async function autoDomain(text, silent){
+    let d = guessDomain(text);
+    if (claudeKey()){
+      try {
+        const a = (await claudeCall(`Classify the subject field of this talk/video. Answer with exactly one word from: medical, finance, tech, law, art, general.
+
+${text.slice(0, 3000)}`, {model: 'claude-haiku-5-5', maxTokens: 5})).trim().toLowerCase().replace(/[^a-z]/g, '');
+        if (DOM_NAME[a]) d = a;
+      } catch(e){}
+    }
+    if ($('domain').value !== d){ $('domain').value = d; LS('lt_domain', d); $('domain').onchange({target: $('domain'), auto: true}); }
+    domAuto = true;
+    if (!silent) toast(`講題：${text.slice(0, 40)}${text.length > 40 ? '…' : ''}｜領域自動判斷為「${DOM_NAME[d]}」（可在 ⚙ 設定改）`);
+  }
+  // 聽了一段內容之後，若領域是自動判斷的，再用逐字稿確認一次
+  function refineDomain(){
+    if (!domAuto || domRefined || segs.length < 8) return; domRefined = true;
+    const before = $('domain').value;
+    autoDomain(($('topic').value || '') + '\n' + segs.slice(0, 12).map(x => x.src).join(' '), true).then(() => { if ($('domain').value !== before) toast(`依內容調整領域為「${DOM_NAME[$('domain').value]}」`); });
+  }
+  $('domain').addEventListener('change', e => { if (e.isTrusted){ domAuto = false; } });
   $('domain').onchange = e => { LS('lt_domain', e.target.value); const sm = document.querySelector('#fC .fh small'); if (sm) sm.textContent = e.target.value === 'medical' ? '醫學名詞保留英文' : '專有名詞保留英文'; };
   $('domain').onchange({target: $('domain')});
   async function claudeTranslate(text, onDelta){
@@ -1367,7 +1411,7 @@ ${text}`;
     const url = URL.createObjectURL(f), v = document.createElement('video');
     v.src = url; v.controls = true; v.playsInline = true; v.style.cssText = 'width:100%;height:100%;background:#000';
     showInPane(v); vid = {kind:'file', el:v, url};
-    micLeaving.then(() => { if (!$('course').value.trim()) { $('course').value = f.name.replace(/\.[^.]+$/, '').slice(0, 60); LS('lt_course', $('course').value); } });
+    micLeaving.then(() => applyVideoTitle(f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ')));
     const begin = () => { if (meetOn) return; const st = vidAudio(v); if (!st.getAudioTracks().length) return false; st.__fromVideo = true; startMeeting({stream: st}); return true; };
     v.addEventListener('play', () => { if (begin() === false) v.addEventListener('playing', begin, {once:true}); setPlaying(true); });
     v.addEventListener('pause', () => setPlaying(false));
@@ -1381,7 +1425,7 @@ ${text}`;
   function mountVideoEl(v, title){
     v.controls = true; v.playsInline = true; v.style.cssText = 'width:100%;height:100%;background:#000';
     showInPane(v);
-    if (title) micLeaving.then(() => { if (!$('course').value.trim()) { $('course').value = title.slice(0, 60); LS('lt_course', $('course').value); } });
+    if (title) micLeaving.then(() => applyVideoTitle(title));
     const begin = () => { if (meetOn) return true; let st; try { v.captureStream(); st = vidAudio(v); } catch(e){ return 'blocked'; }
       if (!st.getAudioTracks().length) return false; st.__fromVideo = true; startMeeting({stream: st}); return true; };
     v.addEventListener('play', () => { const r = begin(); if (r === false) v.addEventListener('playing', begin, {once:true});
@@ -1408,6 +1452,7 @@ ${text}`;
     const vm = raw.match(/vimeo\.com\/(?:video\/)?(\d+)/);
     if (!ytId(raw) && vm){            // Vimeo
       $('vidPanel').style.display = 'none';
+      fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent('https://vimeo.com/' + vm[1])}`).then(r => r.json()).then(j => j.title && micLeaving.then(() => applyVideoTitle(j.title))).catch(() => {});
       const f = document.createElement('iframe'); f.src = `https://player.vimeo.com/video/${vm[1]}`; f.allow = 'autoplay; fullscreen';
       f.style.cssText = 'width:100%;height:100%;border:0';
       const box = showInPane(f); vid = {kind:'yt'};
@@ -1442,7 +1487,7 @@ ${text}`;
             toast('影片在播，但還沒擷取聲音 → 請按影片上方的黃色按鈕');
           }
         },
-        onReady: () => micLeaving.then(() => { try { const t = player.getVideoData().title; if (t && !$('course').value.trim()){ $('course').value = t.slice(0, 60); LS('lt_course', $('course').value); } } catch(_){} }),
+        onReady: () => micLeaving.then(() => { try { const t = player.getVideoData().title; if (t) applyVideoTitle(t); } catch(_){} }),
         onError: e => { if (e.data === 101 || e.data === 150) toast('這支影片不允許嵌入播放：請改在 YouTube 分頁播放，用「🖥 網頁／視窗」擷取'); }
       }});
     vid = {kind:'yt', player};
