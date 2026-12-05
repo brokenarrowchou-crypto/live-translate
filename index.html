@@ -186,7 +186,7 @@
     <option value="mid" selected>斷句：中</option>
     <option value="long">斷句：長（較完整）</option>
     <option value="off">斷句：關閉</option>
-  </select><button id="togSrc">原文 ✓</button><button id="clear">🗑 清除畫面字幕</button><span style="flex-basis:100%;height:0"></span>
+  </select><button id="togSrc">原文 ✓</button><button id="clear">🗑 清除畫面字幕</button><select id="recFix" title="錄影存檔方式"><option value="fix">錄影存檔：可快轉版（補寫總長度＋自我檢查）</option><option value="raw">錄影存檔：原始檔</option></select><span style="flex-basis:100%;height:0"></span>
   <span>Anthropic API key：</span><input id="key" type="password" placeholder="sk-ant-…（只存在這台電腦的瀏覽器裡）">
   <select id="model"><option value="claude-haiku-5-5">Haiku（最快）</option><option value="claude-sonnet-5-5">Sonnet（較準）</option></select>
   <select id="domain" title="領域：決定哪些專有名詞保留英文、用哪個領域的用語"><option value="medical">領域：醫學</option><option value="finance">領域：財經</option><option value="tech">領域：科技／資訊</option><option value="law">領域：法律</option><option value="art">領域：藝術／人文</option><option value="general">領域：一般</option></select>
@@ -659,6 +659,7 @@ zrender/lib/zrender.js:
   document.querySelectorAll('input[name=vpRec]').forEach(r => r.onchange = () => { $('recSel').value = r.value; $('recSel').onchange({target: $('recSel')}); });
   $('recSel').value = LS('lt_rec') || 'video'; $('recSel').onchange = e => { LS('lt_rec', e.target.value); syncVpRec(); toast(e.target.value === 'video' ? '擷取線上會議／影片時，會錄下整個即時翻譯視窗（要多允許一次分享「這個分頁」）' : '擷取時只錄聲音'); };
   syncVpRec();
+  $('recFix').value = LS('lt_recfix') || 'fix'; $('recFix').onchange = e => LS('lt_recfix', e.target.value);
   $('capSel').value = LS('lt_cap') || 'tab'; $('capSel').onchange = e => { LS('lt_cap', e.target.value); if (e.target.value === 'screen') toast('下次擷取會分享整個螢幕：記得勾「同時分享系統音訊」，開始後按小視窗的「隱藏」'); };
   $('cutSel').value = LS('lt_cut') || 'mid'; $('cutSel').onchange = e => LS('lt_cut', e.target.value);
   $('course').value = LS('lt_course'); $('course').oninput = e => LS('lt_course', e.target.value);
@@ -971,7 +972,6 @@ ${text}`;
     else { const paused = camStream || (recModeNow === 'page' && mr && mr.state !== 'inactive'); mic.style.display = paused ? 'none' : ''; vb.style.display = ''; vb.classList.remove('on'); vb.textContent = paused ? '🎥 繼續錄影' : '🎥 開始錄影'; vb.disabled = mic.disabled; vb.title = mic.disabled ? mic.title : '收音並錄下整個翻譯頁面（畫面＋聲音）'; }
   }
   let recActive = 0, recRun = 0;
-  const RAW_REC = true;   // 直接存原始錄影檔，不另外補寫影片長度（最穩定，一定能播）
   // fix-webm-duration 會把 Segment 與第一個 Cluster 的長度寫成「到檔尾」，造成 Cluster 包住其他 Cluster，部分播放器打不開。
   // 這裡把它們改回「長度未知」（Chrome 原本的寫法），只保留補上的總長度。
   // 存檔前自我檢查：Segment 與第一個 Cluster 必須是「長度未知」，且有 Info／Tracks；不合格就存原始檔（可播放，只是不能拖進度條）
@@ -1011,7 +1011,7 @@ ${text}`;
       if (!mr || mr.state === 'inactive'){ res(null); return; }
       mr.onstop = async () => { if (recRun) recActive += Date.now() - recRun; recRun = 0; let b = new Blob(chunks, {type: mr.mimeType || 'audio/webm'});
         // 補上影片長度，存下來的檔才能拖曳進度條、快轉
-        if (RAW_REC === false && /webm/.test(b.type) && window.ysFixWebmDuration && recActive > 0){ try { setSt('整理錄影檔中…'); const raw = b; b = await ysFixWebmDuration(b, recActive, {logger:false}); b = await unknownSizes(b); if (!(await webmLooksOk(b))) b = raw; } catch(e){} } media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); stopCam(); mr = null; media = null; res(b); };
+        if (LS('lt_recfix') !== 'raw' && /webm/.test(b.type) && window.ysFixWebmDuration && recActive > 0){ try { setSt('整理錄影檔中…'); const raw = b; b = await ysFixWebmDuration(b, recActive, {logger:false}); b = await unknownSizes(b); if (!(await webmLooksOk(b))) b = raw; } catch(e){} } media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); stopCam(); mr = null; media = null; res(b); };
       mr.stop();
     });
   }
