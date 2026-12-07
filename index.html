@@ -132,6 +132,8 @@
   .cols-head .c{color:#d9a5ff}.cols-head .g{color:#7fb6ff}
   .seg{padding:10px 0;border-bottom:1px dashed var(--line)}
   .seg.live .src{color:#e4dff5;font-style:italic;font-size:calc(var(--fs)*.7)} .seg.live .meta{color:#8a83a8}
+  .seg.live .zh{color:#d7d0f0;opacity:.85} .seg.live .zh:empty{display:none}
+  #capBar .cz.preview{color:#e9e4ff;opacity:.85;font-weight:500}
   .pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}
   .pair .zh{padding-left:10px;border-left:3px solid #8a5cf6}.pair .zh.g{border-left-color:#3b82f6}
   body.only-c .pair{grid-template-columns:1fr} body.only-c .zh.g, body.only-c .cols-head .g{display:none}
@@ -192,7 +194,7 @@
   <select id="domain" title="領域：決定哪些專有名詞保留英文、用哪個領域的用語"><option value="medical">領域：醫學</option><option value="finance">領域：財經</option><option value="tech">領域：科技／資訊</option><option value="law">領域：法律</option><option value="art">領域：藝術／人文</option><option value="general">領域：一般</option></select>
   <input id="topic" placeholder="演講主題（選填，例：OIC、ketamine）" style="min-width:200px">
   <button id="keySave">儲存</button>
-  <span style="margin-left:12px">網頁影片取聲：</span><select id="capSel"><option value="tab">只分享這個分頁</option><option value="screen">分享整個螢幕（提示可縮小）</option></select><span style="margin-left:12px">線上會議辨識：</span><select id="wModel"><option value="onnx-community/whisper-base">Whisper base（約 150 MB，快）</option><option value="onnx-community/whisper-small">Whisper small（約 450 MB，較準）</option></select>
+  <span style="margin-left:12px">網頁影片取聲：</span><select id="capSel"><option value="tab">只分享這個分頁</option><option value="screen">分享整個螢幕（提示可縮小）</option></select><span style="margin-left:12px">網頁／影片辨識：</span><select id="asrSel" title="擷取網頁、影片、會議聲音時用哪一種語音辨識"><option value="chrome">Chrome 串流（最快，邊聽邊出字）</option><option value="whisper">Whisper（瀏覽器內，需下載模型）</option></select><span style="margin-left:12px">Whisper 模型：</span><select id="wModel"><option value="onnx-community/whisper-base">Whisper base（約 150 MB，快）</option><option value="onnx-community/whisper-small">Whisper small（約 450 MB，較準）</option></select>
   <button id="wDl">⬇ 預先下載</button><span id="wStat" style="color:#ffd98a"></span>
 
   <span style="margin-left:12px">測試：</span><input id="typeIn" placeholder="測試：貼上一句原文按 Enter" style="flex:1 1 240px;min-width:200px;font:inherit;font-size:13px;color:var(--text);background:#14121c;border:1px solid var(--line);border-radius:8px;padding:7px">
@@ -447,7 +449,7 @@ zrender/lib/zrender.js:
   const updDir = () => { $('dir').textContent = `${short[$('src').value]} → ${$('tgt').value==='zh-TW'?'繁中':short[$('tgt').value]}`; translator=null; };
   $('src').onchange = () => { updDir(); try { localStorage.setItem('lt_src', $('src').value); } catch(e){}
     if (running){ stopRec(); if ($('src').value === 'auto') toast('自動判斷改用 Whisper：請再按一次「開始收音」'); else setTimeout(startRec, 300); }
-    if (typeof meetOn !== 'undefined' && meetOn) setSt(`擷取網頁／視窗聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true); };
+    if (typeof meetOn !== 'undefined' && meetOn){ if (!meetFromMic) retuneASR(); else setSt(`麥克風收音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true); } };
   $('tgt').onchange = () => { updDir(); try { localStorage.setItem('lt_tgt', $('tgt').value); } catch(e){} toast('之後的句子會翻成：' + $('tgt').options[$('tgt').selectedIndex].text); }; updDir();
 
   // 翻譯引擎與字幕位置（記住選擇）
@@ -532,18 +534,19 @@ zrender/lib/zrender.js:
     }
     updCap();
   }
-  let capLive = '';
+  let capLive = '', capLiveTr = '';   // 辨識中的原文／它的本機預覽譯文
   function updCap(){
     const cz = document.querySelector('#capBar .cz'), cs = document.querySelector('#capBar .cs'); if (!cz) return;
     const s = segs[segs.length - 1];
-    let txt = '', pend = false;
-    if (s){
+    let txt = '', pend = false, prev = false;
+    if (capLive && capLiveTr && engMode() !== 'none'){ txt = capLiveTr; prev = true; }   // 講者還在說：先顯示本機預覽譯文
+    else if (s){
       const m = engMode();
       if (m === 'none') txt = s.src;
       else if (m === 'google' || (m === 'both' && !claudeKey())) { txt = s.tr || 'Google 翻譯中…'; pend = !s.tr; }
       else { txt = s.cl || (claudeKey() ? 'Claude 翻譯中…' : s.tr || '翻譯中…'); pend = !s.cl && !(!claudeKey() && s.tr); }
     }
-    cz.textContent = txt || '（等待講者…）'; cz.classList.toggle('pending', pend || !txt);
+    cz.textContent = txt || '（等待講者…）'; cz.classList.toggle('pending', !prev && (pend || !txt)); cz.classList.toggle('preview', prev);
     cs.textContent = capLive ? '聽到：' + capLive : (s && engMode() !== 'none' ? s.src : '');
   }
   // 繁簡＋地區用詞轉換（OpenCC）：台灣用詞（软件→軟體、内存→記憶體）／大陸用詞，對原文與 Google 譯文都套用
@@ -565,6 +568,7 @@ zrender/lib/zrender.js:
   let carry = '', carryTimer = null;
   async function addFinal(text){
     text = text.trim(); if (!text) return;
+    capLiveTr = '';                          // 這句定稿了：舊的預覽譯文不再沿用到下一句
     setTimeout(refineDomain, 0);
     if (/^zh/.test($('src').value)) text = zhConv(text, $('src').value);
     text = (carry ? carry + ' ' : '') + text; carry = ''; clearTimeout(carryTimer);
@@ -802,21 +806,24 @@ ${text}`;
     return cut > 0 ? cut : 0;
   }
 
+  // 麥克風與網頁／影片聲音共用：定稿送翻譯，辨識中的半句顯示即時預覽
+  function srOnResult(e){
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++){
+      const r = e.results[i], txt = r[0].transcript, sent = sentMap[i] || 0;
+      if (r.isFinal){ addFinal(txt.length > sent ? txt.slice(sent) : ''); delete sentMap[i]; continue; }
+      const pending = txt.length > sent ? txt.slice(sent) : '';
+      const cut = forceCut(pending);
+      if (cut > 0){ addFinal(pending.slice(0, cut)); sentMap[i] = sent + cut; interim += pending.slice(cut); }
+      else interim += pending;
+    }
+    if (!meetOn) $('pt').textContent = interim || '—';   // 擷取模式下這一列顯示音量
+    liveInterim(interim);
+  }
   function startRec(){
     rec = new SR(); rec.lang = $('src').value; rec.continuous = true; rec.interimResults = true;
     sentMap = {};
-    rec.onresult = e => {
-      let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++){
-        const r = e.results[i], txt = r[0].transcript, sent = sentMap[i] || 0;
-        if (r.isFinal){ addFinal(txt.length > sent ? txt.slice(sent) : ''); delete sentMap[i]; continue; }
-        const pending = txt.length > sent ? txt.slice(sent) : '';
-        const cut = forceCut(pending);
-        if (cut > 0){ addFinal(pending.slice(0, cut)); sentMap[i] = sent + cut; interim += pending.slice(cut); }
-        else interim += pending;
-      }
-      $('pt').textContent = interim || '—';
-    };
+    rec.onresult = srOnResult;
     rec.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){ running=false; setSt('麥克風未授權：點網址列左側圖示允許麥克風'); updBtn(); }
       else if (e.error === 'network') setSt('語音辨識需要網路，重新連線中…');
@@ -831,7 +838,7 @@ ${text}`;
     catch(e){ setSt('無法開始收音'); }
     updBtn();
   }
-  function stopRec(){ running = false; try { rec && rec.stop(); } catch(e){} }
+  function stopRec(){ running = false; try { rec && rec.stop(); } catch(e){} liveInterim(''); }
   // ---------- audio recording (MediaRecorder, runs from first 開始收音 until 本課堂結束) ----------
   let media = null, mr = null, chunks = [], recStart = 0, recTimer = null, audioExt = 'webm';
   let audioFromStream = false;
@@ -1063,9 +1070,9 @@ ${text}`;
         wReady = true; $('wStat').textContent = `✓ Whisper 已就緒（${m.device === 'webgpu' ? '顯示卡加速' : 'CPU 模式，較慢'}）`;
         LS('lt_wready', $('wModel').value);
       } else if (m.type === 'partial'){
-        wBusy = false; const t = cleanWhisper(m.text); if (t && meetOn) showLive(t); pumpWhisper();
+        wBusy = false; const t = cleanWhisper(m.text); if (t && meetOn && !tsrOn) liveInterim(t); pumpWhisper();
       } else if (m.type === 'text'){
-        wBusy = false; showLive(''); const t = cleanWhisper(m.text); if (t) addFinal(/[.?!。？！]$/.test(t) ? t : t + '.');
+        wBusy = false; liveInterim(''); const t = cleanWhisper(m.text); if (t) addFinal(/[.?!。？！]$/.test(t) ? t : t + '.');
         $('pt').textContent = wQueue.length ? `辨識中…（排隊 ${wQueue.length} 段）` : (meetOn ? '聆聽會議中…' : '—');
         pumpWhisper();
       } else if (m.type === 'error'){
@@ -1089,14 +1096,48 @@ ${text}`;
     return t;
   }
   // 「辨識中」即時預覽：還沒斷句前，先在兩個翻譯框底部顯示目前聽到的原文
-  function showLive(t){
-    capLive = t || ''; try { updCap(); } catch(e){}
+  function showLive(t, tr){
+    capLive = t || ''; capLiveTr = t && engMode() !== 'none' ? (tr || '') : ''; try { updCap(); } catch(e){}
     for (const box of [outC, outG]){
       let g = box.querySelector('.live'); if (!t){ g && g.remove(); continue; }
-      if (!g){ g = document.createElement('div'); g.className = 'seg live'; g.innerHTML = '<div class="src"></div><div class="meta">聽到的原文（翻譯中…）</div>'; }
+      if (!g){ g = document.createElement('div'); g.className = 'seg live'; g.innerHTML = '<div class="zh"></div><div class="src"></div><div class="meta"></div>'; }
       const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
-      box.appendChild(g); g.querySelector('.src').textContent = t; if (stick) box.scrollTop = box.scrollHeight;
+      box.appendChild(g); g.querySelector('.src').textContent = t; g.querySelector('.zh').textContent = capLiveTr;
+      g.querySelector('.meta').textContent = capLiveTr ? '即時預覽（Chrome 本機翻譯；講完這句會換成正式譯文）' : '聽到的原文（翻譯中…）';
+      if (stick) box.scrollTop = box.scrollHeight;
     }
+  }
+  // ---------- 即時預覽翻譯 ----------
+  // 講者還在說、辨識還沒定稿時，先用 Chrome 內建翻譯（在本機跑，幾十毫秒）把半句翻出來；
+  // 定稿後照常送 Claude／Google，正式譯文出來就取代預覽。只用本機模型，不會因為預覽多打外部 API。
+  let ivTimer = null, ivSeq = 0, ivBusy = false, ivNext = null, ivTried = '';
+  function previewTranslator(){
+    if ($('src').value === 'auto') return null;
+    const key = apiCode($('src').value) + '>' + apiCode($('tgt').value);
+    if (translator && transKey === key) return translator;
+    if (ivTried !== key){ ivTried = key; getTranslator().catch(() => {}); }   // 每組語言只試一次，避免一直跳「下載模型」提示
+    return null;
+  }
+  function liveInterim(t){
+    t = (t || '').trim();
+    const seq = ++ivSeq; clearTimeout(ivTimer);
+    if (!t){ capLiveTr = ''; showLive(''); return; }
+    showLive(t, capLiveTr);                   // 新的預覽譯文出來前，先沿用上一個，避免閃爍
+    if (engMode() === 'none') return;
+    ivTimer = setTimeout(() => runPreview(t, seq), 250);
+  }
+  async function runPreview(t, seq){
+    if (ivBusy){ ivNext = [t, seq]; return; }   // 同時只跑一個，翻完再翻最新的那一版
+    ivBusy = true;
+    try {
+      const tr = previewTranslator();
+      if (tr && seq === ivSeq){
+        const out = zhConv(await tr.translate(t), $('tgt').value);
+        if (seq === ivSeq && out) showLive(t, out);
+      }
+    } catch(e){}
+    ivBusy = false;
+    if (ivNext){ const [a, b] = ivNext; ivNext = null; if (b === ivSeq) runPreview(a, b); }
   }
   function pumpWhisper(){
     if (wBusy || !wQueue.length) return;
@@ -1107,6 +1148,65 @@ ${text}`;
     getWorker().postMessage({type:'run', id: ++wJob, model: $('wModel').value, lang: $('src').value in W_LANG ? W_LANG[$('src').value] : 'english', audio}, [audio.buffer]);
   }
 
+  // ---------- 網頁／影片聲音 → Chrome 串流語音辨識 ----------
+  // 把擷取到的音軌直接交給 SpeechRecognition.start(音軌)：邊聽邊出字，不用像 Whisper 等斷句、整段辨識。
+  // 有本機語言包時用本機辨識（processLocally，聲音不離開電腦）；不支援、出錯或一直沒有結果時自動改回 Whisper。
+  // 舊版 Chrome 的 start() 會忽略音軌、改聽麥克風，所以只在有 SpeechRecognition.available（Chrome 139+）時才用。
+  let tsr = null, tsrOn = false, tsrTrack = null, tsrGot = 0, tsrLoud = 0, tsrFails = 0, tsrNoLocal = false;
+  const tsrSupported = () => !!SR && typeof SR.available === 'function';
+  const wantTabSR = () => $('src').value !== 'auto' && $('asrSel').value === 'chrome' && tsrSupported();
+  const asrName = () => tsrOn ? (tsr && tsr.processLocally ? 'Chrome 串流辨識・本機' : 'Chrome 串流辨識') : 'Whisper 辨識';
+  $('asrSel').value = LS('lt_asr') || 'chrome';
+  $('asrSel').onchange = e => { LS('lt_asr', e.target.value); if (meetOn && !meetFromMic) retuneASR(); };
+  async function startTabSR(track){
+    const r = new SR(); stopTabSR(true);
+    tsr = r; tsrOn = true; tsrTrack = track; sentMap = {};
+    r.lang = $('src').value; r.continuous = true; r.interimResults = true;
+    if (!tsrNoLocal){ try { if (await SR.available({langs: [r.lang], processLocally: true}) === 'available') r.processLocally = true; } catch(_){} }
+    if (tsr !== r || !meetOn) return;                       // 等待期間已經停止或重啟
+    let startedAt = 0;
+    r.onresult = e => { if (tsr !== r) return; tsrGot++; tsrFails = 0; srOnResult(e); };
+    r.onerror = e => {
+      if (tsr !== r) return;
+      if (e.error === 'language-not-supported' && r.processLocally){ tsrNoLocal = true; return; }   // 本機語言包不行：onend 後改走雲端
+      if (['language-not-supported', 'not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) return tabSRFallback(`Chrome 串流辨識無法使用（${e.error}）`);
+      if (e.error === 'network') setSt('語音辨識需要網路，重新連線中…', true);
+    };
+    r.onend = () => {
+      if (tsr !== r || !tsrOn || !meetOn || track.readyState !== 'live') return;
+      // 影片暫停、長時間沒說話時 Chrome 會自己結束，重新接上即可；一開始就連續結束才算失敗
+      tsrFails = Date.now() - startedAt < 1500 ? tsrFails + 1 : 0;
+      if (tsrFails > 4) return tabSRFallback('Chrome 串流辨識一直中斷');
+      setTimeout(() => { if (tsr === r && tsrOn && meetOn) startTabSR(track); }, tsrFails ? 600 : 0);
+    };
+    try { r.start(track); startedAt = Date.now(); }
+    catch(e){ return tabSRFallback('這個 Chrome 版本無法用串流辨識網頁聲音'); }
+    setSt(`${meetFromMic ? '麥克風收音中' : '擷取網頁／視窗聲音中'}（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，${asrName()}）`, true);
+  }
+  function stopTabSR(keepTrack){
+    const r = tsr; tsr = null; tsrOn = false;
+    if (r){ r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch(_){} }
+    if (!keepTrack){ tsrTrack && tsrTrack.stop(); tsrTrack = null; liveInterim(''); }
+  }
+  function useWhisper(){
+    getWorker().postMessage({type:'load', model: $('wModel').value});
+    if (!wReady) $('wStat').textContent = '載入 Whisper 中…（第一次需要下載）';
+  }
+  function tabSRFallback(msg){
+    stopTabSR();
+    if (!meetOn) return;
+    toast(msg + '，改用 Whisper'); useWhisper();
+    setSt(`擷取網頁／視窗聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true);
+  }
+  // 擷取中改了講者語言或辨識方式：切到對的辨識引擎
+  function retuneASR(){
+    if (!meetOn || meetFromMic || !meetStream) return;
+    const a = meetStream.getAudioTracks()[0];
+    if (wantTabSR() && a && a.readyState === 'live'){ tsrGot = 0; tsrLoud = 0; tsrFails = 0; tsrNoLocal = false; startTabSR(tsrTrack && tsrTrack.readyState === 'live' ? tsrTrack : a.clone()); }
+    else if (tsrOn){ stopTabSR(); useWhisper(); }
+    setSt(`擷取網頁／視窗聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，${asrName()}）`, true);
+  }
+
   let capPaused = false, meetFromMic = false;
   let meetThisTab = false;
   let meetOn = false, meetStream = null, meetCtx = null, meetNode = null, meetLevel = 0, meetTick = null, wMsg = '';
@@ -1114,7 +1214,7 @@ ${text}`;
     if (!meetOn) return;
     const bars = Math.min(10, Math.round(Math.sqrt(meetLevel) * 30)), meter = '▮'.repeat(bars) + '▯'.repeat(10 - bars);
     if (capPaused){ $('pt').textContent = '⏸ 影片暫停中：按播放就會繼續錄音與翻譯'; return; }
-    const w = wBusy ? '辨識中…' : (wQueue.length ? `排隊 ${wQueue.length} 段` : (wReady ? '等待說話' : (wMsg || '載入 Whisper 中…')));
+    const w = tsrOn ? asrName() : wBusy ? '辨識中…' : (wQueue.length ? `排隊 ${wQueue.length} 段` : (wReady ? '等待說話' : (wMsg || '載入 Whisper 中…')));
     $('pt').textContent = `音量 ${meter}　｜　${w}` + (meetLevel < 0.002 ? '　⚠ 幾乎沒有聲音：確認影片在播放、YouTube 音量沒有調低、分享時有勾選音訊' : '');
   }
   const MAXSEC = {short:4, mid:7, long:12, off:20};
@@ -1155,8 +1255,10 @@ ${text}`;
     if (!opts.stream && !opts.thisTab && st.getVideoTracks().length) showMeetVideo(st);
     st.getVideoTracks().forEach(t => t.onended = stopMeeting);
     st.getAudioTracks()[0].onended = stopMeeting;
-    getWorker().postMessage({type:'load', model: $('wModel').value});
-    if (!wReady) $('wStat').textContent = '載入 Whisper 中…（第一次需要下載）';
+    getTranslator().catch(() => {});                                            // 預先準備本機翻譯模型（即時預覽用）
+    tsrGot = 0; tsrLoud = 0; tsrFails = 0; tsrNoLocal = false;
+    const tabTrack = !meetFromMic && wantTabSR() ? st.getAudioTracks()[0].clone() : null;
+    if (!tabTrack) useWhisper();
     startAudio(new MediaStream(st.getAudioTracks().map(t => t.clone())));      // 錄音用複本，存檔時不會中斷會議擷取
     if (!t0) t0 = Date.now();
     // 16 kHz 取樣；用音量判斷說話與停頓，切成段落送 Whisper
@@ -1185,6 +1287,11 @@ ${text}`;
       meetLevel = Math.max(rms, meetLevel * 0.9);
       if (capPaused){ if (len) flush(); return; }                 // 影片暫停時不收、不翻
       if (!speaking) noise = Math.min(0.02, noise * 0.97 + rms * 0.03);
+      if (tsrOn){                                                 // Chrome 串流辨識中：這裡只量音量，不切段給 Whisper
+        // 保險：持續有人聲約 30 秒卻一個字都沒辨識出來，就改用 Whisper
+        if (speaking && !tsrGot && (tsrLoud += f.length) > 16000 * 30) tabSRFallback('Chrome 串流辨識沒有收到結果');
+        return;
+      }
       if (!len && !speaking) return;                             // 段落開頭的靜音不收
       buf.push(f); len += f.length;
       if (speaking){ speechLen += f.length; silentRun = 0; } else silentRun += f.length;
@@ -1194,13 +1301,14 @@ ${text}`;
     };
     srcNode.connect(meetNode); meetNode.connect(meetCtx.destination);       // ScriptProcessor 需接到輸出才會運作（輸出為靜音）
     clearInterval(meetTick); meetTick = setInterval(meetStatusLine, 500);
-    setSt(meetFromMic ? `麥克風收音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）` : `擷取網頁／視窗聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）`, true);
+    if (tabTrack) startTabSR(tabTrack);
+    setSt(meetFromMic ? `麥克風收音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，Whisper 辨識）` : `擷取網頁／視窗聲音中（${$('src').options[$('src').selectedIndex].text.replace('講者：','')}，${asrName()}）`, true);
     $('pt').textContent = '聆聽會議中…';
   }
   function stopMeeting(){
     if (!meetOn) return;
     if (vid && vid.kind === 'meet') setTimeout(() => closeVideo(), 0);
-    meetOn = false; clearInterval(meetTick);
+    meetOn = false; clearInterval(meetTick); stopTabSR();
     try { meetNode && meetNode.disconnect(); meetCtx && meetCtx.close(); } catch(e){}
     if (!meetStream || !meetStream.__fromVideo) meetStream && meetStream.getTracks().forEach(t => t.stop());
     meetStream = null; meetNode = null; meetCtx = null;
