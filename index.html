@@ -699,7 +699,8 @@ zrender/lib/zrender.js:
     general: {field:'everyday', setting:'a general meeting or talk', terms:'Keep proper nouns (people, companies, products, places) in their commonly used form.'}
   };
   $('domain').value = LS('lt_domain') || 'medical';
-  // ---- 影片標題 → 講題名稱；並自動判斷領域 ----
+  // ---- 影片標題／檔名 → 講題名稱；並自動判斷領域 ----
+  const fileTitle = n => String(n || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();   // 檔名去掉副檔名
   function applyVideoTitle(t){
     t = (t || '').trim(); if (!t) return;
     const prevAuto = LS('lt_course_auto') === $('course').value;
@@ -1461,6 +1462,7 @@ ${text}`;
     try {
       if (isPdf){ deck.pdf = await pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise; deck.count = deck.pdf.numPages; }
       await renderDeck();
+      applyVideoTitle(fileTitle(file.name));        // 簡報檔名 → 講題
       const r = Math.abs(deck.aspect-16/9)<0.03?'16:9':Math.abs(deck.aspect-4/3)<0.03?'4:3':deck.aspect.toFixed(2)+':1';
       toast(`已載入 ${deck.count} ${isPdf?'頁':'張'}，比例 ${r}${isPdf?'':'（.pptx 版面可能走樣，建議用 PDF）'}`);
     } catch(e){ console.error(e); toast('無法讀取這個檔案'); closeDeck(); }
@@ -1562,7 +1564,7 @@ ${text}`;
     const url = URL.createObjectURL(f), v = document.createElement('video');
     v.src = url; v.controls = true; v.playsInline = true; v.style.cssText = 'width:100%;height:100%;background:#000';
     showInPane(v); vid = {kind:'file', el:v, url};
-    micLeaving.then(() => applyVideoTitle(f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ')));
+    micLeaving.then(() => applyVideoTitle(fileTitle(f.name)));
     const begin = () => { if (meetOn) return; const st = vidAudio(v); if (!st.getAudioTracks().length) return false; st.__fromVideo = true; startMeeting({stream: st}); return true; };
     v.addEventListener('play', () => { if (begin() === false) v.addEventListener('playing', begin, {once:true}); setPlaying(true); });
     v.addEventListener('pause', () => setPlaying(false));
@@ -1616,11 +1618,15 @@ ${text}`;
       $('vidPanel').style.display = 'none';
       const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.src = raw;
       v.onerror = () => toast('這個網址無法直接播放：若是一般網頁，請在新分頁播放，再用「🖥 網頁／視窗」擷取');
-      mountVideoEl(v, decodeURIComponent(raw.split('/').pop().split('?')[0]).replace(/\.[^.]+$/, ''));
+      let fname = raw.split('/').pop().split('?')[0]; try { fname = decodeURIComponent(fname); } catch(_){}
+      mountVideoEl(v, fileTitle(fname));
       vid = {kind:'file', el:v}; toast('按影片的播放鍵，就會開始錄音與翻譯'); return;
     }
     const id = ytId(raw); if (!id){ toast('看不懂這個網址'); return; }
     $('vidPanel').style.display = 'none';
+    // 影片標題 → 講題：先用 oEmbed 抓（不必等播放器），播放器載入或開始播放時再補抓一次
+    let ytTitled = false; const ytTitle = t => { t = (t || '').trim(); if (t && !ytTitled){ ytTitled = true; micLeaving.then(() => applyVideoTitle(t)); } };
+    fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`).then(r => r.ok ? r.json() : null).then(j => j && ytTitle(j.title)).catch(() => {});
     await loadYtApi();
     const holder = document.createElement('div'); holder.style.cssText = 'width:100%;height:100%';
     const box = showInPane(holder);
@@ -1631,6 +1637,7 @@ ${text}`;
     const player = new YT.Player(holder, {videoId: id, width: '100%', height: '100%', playerVars: {rel: 0, playsinline: 1},
       events: {
         onStateChange: e => {
+          try { ytTitle(player.getVideoData().title); } catch(_){}
           if (meetOn) return setPlaying(e.data === 1);
           if (e.data === 1 && gateBtn && gateBtn.isConnected){   // 在播但還沒擷取聲音
             gateBtn.style.animation = 'gatePulse 0.8s ease-in-out 6'; gateBtn.style.fontSize = '18px';
@@ -1638,7 +1645,7 @@ ${text}`;
             toast('影片在播，但還沒擷取聲音 → 請按影片上方的黃色按鈕');
           }
         },
-        onReady: () => micLeaving.then(() => { try { const t = player.getVideoData().title; if (t) applyVideoTitle(t); } catch(_){} }),
+        onReady: () => { try { ytTitle(player.getVideoData().title); } catch(_){} },
         onError: e => { if (e.data === 101 || e.data === 150) toast('這支影片不允許嵌入播放：請改在 YouTube 分頁播放，用「🖥 網頁／視窗」擷取'); }
       }});
     vid = {kind:'yt', player};
