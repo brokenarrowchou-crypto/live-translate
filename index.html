@@ -666,8 +666,10 @@ zrender/lib/zrender.js:
   $('recFix').value = LS('lt_recfix') || 'fix'; $('recFix').onchange = e => LS('lt_recfix', e.target.value);
   $('capSel').value = LS('lt_cap') || 'tab'; $('capSel').onchange = e => { LS('lt_cap', e.target.value); if (e.target.value === 'screen') toast('下次擷取會分享整個螢幕：記得勾「同時分享系統音訊」，開始後按小視窗的「隱藏」'); };
   $('cutSel').value = LS('lt_cut') || 'mid'; $('cutSel').onchange = e => LS('lt_cut', e.target.value);
-  $('course').value = LS('lt_course'); $('course').oninput = e => LS('lt_course', e.target.value);
-  $('key').value = LS('lt_key'); $('model').value = LS('lt_model') || 'claude-haiku-5-5'; $('topic').value = LS('lt_topic');
+  // 每次開啟都從空白開始：不沿用上次的課堂名稱、講題、場次
+  LS('lt_course', ''); LS('lt_course_auto', ''); LS('lt_topic', ''); LS('lt_agsel', 'null');
+  $('course').value = ''; $('course').oninput = e => LS('lt_course', e.target.value);
+  $('key').value = LS('lt_key'); $('model').value = LS('lt_model') || 'claude-haiku-5-5'; $('topic').value = '';
   $('keyBtn').onclick = () => $('keyBox').classList.toggle('open');
   $('keySave').onclick = () => { LS('lt_key', claudeKey()); LS('lt_model', $('model').value); LS('lt_topic', $('topic').value); $('keyBox').classList.remove('open'); updClaude(); toast(claudeKey() ? 'Claude 翻譯已啟用' : '已清除 API key'); };
   $('keyHint').onclick = () => { $('keyBox').classList.add('open'); $('key').focus(); };
@@ -1811,6 +1813,7 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
   let lastAsked = '';
   function agTick(force){
     updNow(); if (!agenda.length || !$('agAuto').checked) return;
+    if (!agSel && !force) return;                    // 開啟時不自動帶入場次；使用者選過一場（或剛載入議程）後才自動跟著換場
     const now = Date.now();
     if (agSel && startMs(agSel) <= now && now < endMs(agSel) && !force) return;      // 目前場次還在進行
     const live = agenda.filter(x => startMs(x) <= now && now < endMs(x));
@@ -1826,6 +1829,24 @@ Use 24-hour times in the conference's local time. If the year is missing assume 
     $('agPanel').classList.add('open'); renderAgenda(); $('agList').scrollTop = 0;
   }
   setInterval(agTick, 30000); setTimeout(() => agTick(), 1500);
+
+  // ---------- 開啟時：讓使用者自己選這次要從議程選場次，還是插入串流／影片 ----------
+  (() => {
+    const w = document.createElement('div'); w.id = 'startPick';
+    w.style.cssText = 'position:fixed;inset:0;z-index:25;background:#000a;display:flex;align-items:center;justify-content:center';
+    w.innerHTML = `<div style="width:min(480px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:10px;font-size:15px">
+      <b style="font-size:17px">這次要怎麼開始？</b>
+      <button data-go="ag" class="primary" style="padding:12px;font-size:15px">📅 從議程選場次</button>
+      <button data-go="vid" class="primary" style="padding:12px;font-size:15px">🎬 插入串流／影片（YouTube、會議連結、本機檔）</button>
+      <button data-go="" style="padding:10px">先不選，直接開始</button></div>`;
+    const close = () => { w.remove(); document.removeEventListener('keydown', esc); };
+    const esc = e => { if (e.key === 'Escape') close(); };
+    w.onclick = e => { if (e.target === w) close(); };
+    w.querySelectorAll('button').forEach(btn => btn.onclick = () => { const go = btn.dataset.go; close();
+      if (go === 'ag') $('agBtn').click(); else if (go === 'vid') $('vidBtn').click(); });
+    document.addEventListener('keydown', esc);
+    document.body.appendChild(w);
+  })();
 
   // ---------- export ----------
   $('clear').onclick = () => { if (segs.length && !confirm('清除畫面上的逐字稿？（錄音不受影響）')) return; document.querySelectorAll('#frames .seg').forEach(e=>e.remove()); segs.length=0; ctx.length=0; saved = true; if (!mr) t0 = running ? Date.now() : 0; };
