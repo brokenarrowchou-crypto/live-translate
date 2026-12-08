@@ -1436,8 +1436,125 @@ ${text}`;
     sw.style.transform = `translate(${dx}px,${dy}px) scale(${f})`;
   }
   function scalePptx(){ const {w,h} = fit(deck.aspect); deck.frame.style.width=w+'px'; deck.frame.style.height=h+'px'; deck.box.style.transform=`scale(${w/PPTX_BASE_W})`; requestAnimationFrame(fitContent); }
+  // ================= .pptx 動畫（進入／結束／強調，依點擊順序播放） =================
+  async function unzipText(buf, wanted){
+    const u8 = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder(); let e = u8.length - 22;
+    while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {};
+    for (let i = 0; i < n; i++){
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      const name = td.decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+      if (!wanted(name)) continue;
+      const s0 = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = u8.subarray(s0, s0 + csize);
+      const bytes = method === 0 ? data : new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      out[name] = td.decode(bytes);
+    }
+    return out;
+  }
+  const SHAPE_TAGS = ['p:sp', 'p:pic', 'p:grpSp', 'p:graphicFrame', 'p:cxnSp'];
+  function shapeTree(parent){   // [{id, kids}] in drawing order
+    return [...parent.children].filter(c => SHAPE_TAGS.includes(c.tagName)).map(c => {
+      const nv = c.getElementsByTagName('p:cNvPr')[0];
+      return {id: nv && nv.getAttribute('id'), kids: c.tagName === 'p:grpSp' ? shapeTree(c) : null};
+    });
+  }
+  function parseTiming(doc){
+    const main = [...doc.getElementsByTagName('p:cTn')].find(c => c.getAttribute('nodeType') === 'mainSeq'); if (!main) return [];
+    const lst = [...main.children].find(c => c.tagName === 'p:childTnLst'); if (!lst) return [];
+    const steps = [];
+    for (const grp of [...lst.children].filter(c => c.tagName === 'p:par')){
+      const gc = grp.getElementsByTagName('p:cTn')[0], cond = gc && gc.getElementsByTagName('p:cond')[0];
+      const auto = !cond || cond.getAttribute('delay') !== 'indefinite';
+      const effects = []; let prevStart = 0, prevEnd = 0;
+      for (const c of grp.getElementsByTagName('p:cTn')){
+        const cls = c.getAttribute('presetClass'); if (!cls) continue;
+        const type = c.getAttribute('nodeType'), own = parseInt((c.getElementsByTagName('p:cond')[0] || {getAttribute: () => 0}).getAttribute('delay')) || 0;
+        let dur = 0; for (const d of c.getElementsByTagName('p:cTn')){ const v = parseInt(d.getAttribute('dur')); if (v > dur && v < 60000) dur = v; }
+        if (!dur) dur = 500;
+        const start = (type === 'afterEffect' ? prevEnd : type === 'withEffect' ? prevStart : 0) + own;
+        prevStart = start; prevEnd = Math.max(prevEnd, start + dur);
+        const tg = c.getElementsByTagName('p:spTgt')[0]; if (!tg) continue;
+        const pr = tg.getElementsByTagName('p:pRg')[0], fl = c.getElementsByTagName('p:animEffect')[0];
+        effects.push({cls, id: tg.getAttribute('spid'), st: pr ? +pr.getAttribute('st') : null, en: pr ? +pr.getAttribute('end') : null,
+          preset: +c.getAttribute('presetID') || 0, sub: +c.getAttribute('presetSubtype') || 0, filter: fl ? fl.getAttribute('filter') || '' : '', start, dur});
+      }
+      if (effects.length) steps.push({auto, effects});
+    }
+    return steps;
+  }
+  async function loadPptxAnims(buf){
+    try {
+      const f = await unzipText(buf, n => n === 'ppt/presentation.xml' || n === 'ppt/_rels/presentation.xml.rels' || /^ppt\/slides\/slide\d+\.xml$/.test(n));
+      const X = s => new DOMParser().parseFromString(s, 'application/xml');
+      const pres = X(f['ppt/presentation.xml']), rels = X(f['ppt/_rels/presentation.xml.rels']);
+      const target = {}; for (const r of rels.getElementsByTagName('Relationship')) target[r.getAttribute('Id')] = r.getAttribute('Target');
+      return [...pres.getElementsByTagName('p:sldId')].map(s => {
+        const t = target[s.getAttribute('r:id')], xml = t && f['ppt/' + t.replace(/^\/?ppt\//, '')];
+        if (!xml) return null; const d = X(xml), tree = d.getElementsByTagName('p:spTree')[0];
+        return {tree: tree ? shapeTree(tree) : [], steps: parseTiming(d)};
+      });
+    } catch(e){ console.warn('anim parse', e); return []; }
+  }
+  // 依 spid 找到 pptx-preview 畫出的 DOM（繪製順序相同）；段落動畫找文字框裡第 n 段
+  function animTargets(eff, sw, tree){
+    const find = (nodes, els) => { for (let i = 0; i < nodes.length; i++){ if (nodes[i].id === eff.id) return els[i]; if (nodes[i].kids && els[i]){ const r = find(nodes[i].kids, [...els[i].children].filter(x => x.tagName !== 'svg' && !x.classList.contains('text-wrapper'))); if (r) return r; } } return null; };
+    const el = find(tree, [...sw.children]); if (!el) return [];
+    if (eff.st == null) return [el];
+    const tw = el.querySelector('.text-wrapper'); if (!tw) return [el];
+    return [...tw.children].slice(eff.st, eff.en + 1);
+  }
+  function frames(eff, inn){
+    const dir = {1: ['0', '-100%'], 2: ['100%', '0'], 4: ['0', '100%'], 8: ['-100%', '0']}[eff.sub] || ['0', '100%'];
+    let k;
+    if (eff.cls === 'emph') return [{transform: 'scale(1)'}, {transform: 'scale(1.12)'}, {transform: 'scale(1)'}];
+    if (eff.preset === 1) k = [{opacity: 1}, {opacity: 1}];
+    else if (eff.preset === 2 || eff.preset === 12) k = [{transform: `translate(${dir[0]},${dir[1]})`, opacity: 0}, {transform: 'none', opacity: 1}];
+    else if (eff.preset === 22 || /wipe/.test(eff.filter)) k = [{clipPath: 'inset(0 100% 0 0)'}, {clipPath: 'inset(0 0 0 0)'}];
+    else if ([21, 23, 53, 31].includes(eff.preset)) k = [{transform: 'scale(0.3)', opacity: 0}, {transform: 'scale(1)', opacity: 1}];
+    else k = [{opacity: 0}, {opacity: 1}];
+    return inn ? k : [...k].reverse();
+  }
+  function applySteps(n, animateLast){
+    const A = deck && deck.anim; if (!A) return;
+    const sw = deck.box.querySelector('.slide-wrapper'); if (!sw) return;
+    const all = A.steps.flatMap(s => s.effects);
+    for (const e of all) for (const el of animTargets(e, sw, A.tree)){ el.getAnimations().forEach(a => a.cancel()); el.style.visibility = ''; }
+    // 進場動畫的目標一開始隱藏；結束動畫的目標一開始顯示
+    const firstCls = new Map();
+    for (const e of all) for (const el of animTargets(e, sw, A.tree)) if (!firstCls.has(el)) firstCls.set(el, e.cls);
+    for (const [el, cls] of firstCls) if (cls === 'entr') el.style.visibility = 'hidden';
+    A.steps.slice(0, n).forEach((s, i) => {
+      const live = animateLast && i === n - 1;
+      for (const e of s.effects) for (const el of animTargets(e, sw, A.tree)){
+        if (e.cls === 'entr') el.style.visibility = 'visible';
+        if (e.cls === 'exit' && !live) el.style.visibility = 'hidden';
+        if (live){
+          const a = el.animate(frames(e, e.cls !== 'exit'), {duration: e.dur, delay: e.start, fill: 'backwards', easing: 'ease-out'});
+          if (e.cls === 'exit') a.onfinish = () => { el.style.visibility = 'hidden'; };
+        }
+      }
+    });
+    A.step = n;
+  }
+  function startSlideAnims(atEnd){
+    if (!deck || deck.kind !== 'pptx' || !deck.anims) return;
+    const a = deck.anims[deck.idx]; deck.anim = a && a.steps.length ? {...a, step: 0} : null;
+    if (!deck.anim) return;
+    if (atEnd) return applySteps(deck.anim.steps.length, false);
+    let n = 0; while (n < deck.anim.steps.length && deck.anim.steps[n].auto) n++;   // 換頁後自動播放的部分
+    applySteps(0, false); for (let i = 1; i <= n; i++) setTimeout(() => applySteps(i, true), 0);
+  }
+  function animStep(d){
+    const A = deck && deck.anim; if (!A) return false;
+    if (d > 0 && A.step < A.steps.length){
+      let n = A.step + 1; applySteps(n, true);
+      while (n < A.steps.length && A.steps[n].auto){ n++; const k = n; const wait = Math.max(...A.steps[k - 2].effects.map(e => e.start + e.dur)); setTimeout(() => { if (deck && deck.anim === A && A.step === k - 1) applySteps(k, true); }, wait); }
+      return true;
+    }
+    if (d < 0 && A.step > 0){ let n = A.step - 1; while (n > 0 && A.steps[n].auto) n--; applySteps(n, false); return true; }
+    return false;
+  }
   async function renderPptx(){
-    toast('提示：.pptx 是網頁自行重繪，字型、項目符號、背景花紋可能與 PowerPoint 不同；要完全一樣請在 PowerPoint 另存成 PDF 再載入');
     if (!deck.prev){
       const probe = window.pptxPreview.init(document.createElement('div'), {width:960,height:540,mode:'slide'});
       const p = await probe.load(deck.buf.slice(0)); deck.aspect = (p && p.width && p.height) ? p.width/p.height : 16/9; try{probe.destroy()}catch(e){}
@@ -1448,6 +1565,9 @@ ${text}`;
       frame.appendChild(box); slideHost.appendChild(frame); deck.frame = frame; deck.box = box;
       deck.prev = window.pptxPreview.init(box, {width:PPTX_BASE_W, height:Math.round(PPTX_BASE_W/deck.aspect), mode:'slide'});
       await deck.prev.preview(deck.buf.slice(0)); deck.count = deck.prev.slideCount || 1;
+      deck.anims = await loadPptxAnims(deck.buf.slice(0));
+      if (deck.anims.some(a => a && a.steps.length)) toast('這份簡報有動畫：按 → 或簡報筆會依序播放');
+      startSlideAnims(false);
     } else layoutSplit(deck.aspect);
     scalePptx(); updNum();
   }
@@ -1467,9 +1587,11 @@ ${text}`;
     await busy; busy = null;
   }
   async function go(d){
-    if (!deck) return; const k = Math.max(0, Math.min(deck.count-1, deck.idx + d)); if (k === deck.idx) return; deck.idx = k;
+    if (!deck) return;
+    if (deck.kind === 'pptx' && animStep(d)) return;                 // 先播完這一頁的動畫
+    const k = Math.max(0, Math.min(deck.count-1, deck.idx + d)); if (k === deck.idx) return; deck.idx = k;
     if (deck.kind === 'pdf') return renderDeck();
-    try { deck.prev.removeCurrentSlide(); deck.prev.renderSingleSlide(k); deck.prev.currentIndex = k; updNum(); requestAnimationFrame(fitContent); } catch(e){}
+    try { deck.prev.removeCurrentSlide(); deck.prev.renderSingleSlide(k); deck.prev.currentIndex = k; updNum(); requestAnimationFrame(fitContent); startSlideAnims(d < 0); } catch(e){}
   }
   async function openDeck(file){
     const buf = await file.arrayBuffer(), isPdf = /\.pdf$/i.test(file.name);
