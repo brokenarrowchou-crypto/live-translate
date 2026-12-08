@@ -93,7 +93,7 @@
   /* 第三種排法：最新一句在影片／投影片下方，先前的句子在右邊 */
   #capBar{display:none}
   /* pptx-preview 的投影片背景圖固定 960×540 不會跟著放大，強制填滿整張投影片 */
-  #slideHost .slide-background{background-size:100% 100% !important;background-repeat:no-repeat !important}
+  #slideHost .slide-background.bg-full{background-size:100% 100% !important;background-repeat:no-repeat !important}
   #capSplit{display:none;flex:0 0 8px;background:#2a2540;cursor:row-resize;position:relative;touch-action:none}
   #capSplit::after{content:'';position:absolute;left:50%;top:50%;width:40px;height:2px;transform:translate(-50%,-50%);background:#8a5cf6;border-radius:2px}
   #capSplit:hover,#capSplit.drag{background:#4a3f78}
@@ -1406,8 +1406,21 @@ ${text}`;
   }
   const updNum = () => $('slNum').textContent = deck ? `${deck.idx+1} / ${deck.count}` : '–';
   // 量出這張投影片實際內容範圍；有元素超出投影片邊界時，整張等比例縮小並置中，避免被裁切
+  // 背景圖若是「整張投影片大小」的圖（pptx-preview 以 960 寬的底稿畫出），放大填滿；若是小塊花紋就保持重複鋪貼
+  function fixPptxBg(sw){
+    sw.querySelectorAll('.slide-background').forEach(bg => {
+      const m = (bg.style.backgroundImage || '').match(/url\("?(.+?)"?\)$/); if (!m || bg.dataset.bgChecked) return;
+      bg.dataset.bgChecked = '1';
+      const im = new Image(); im.onload = () => {
+        const W = bg.clientWidth, H = bg.clientHeight; if (!W || !H) return;
+        const sameAspect = Math.abs(im.naturalWidth / im.naturalHeight - W / H) < 0.03;
+        if (sameAspect && im.naturalWidth >= W * 0.6 && im.naturalWidth < W * 0.99) bg.classList.add('bg-full');
+      }; im.src = m[1];
+    });
+  }
   function fitContent(){
     const sw = deck.box.querySelector('[class^=pptx-preview-slide-wrapper]'); if (!sw) return;
+    fixPptxBg(sw);
     sw.style.transform = '';
     const k = parseFloat((deck.box.style.transform.match(/scale\(([\d.]+)\)/)||[])[1]) || 1;
     const B = sw.getBoundingClientRect(), W = PPTX_BASE_W, H = Math.round(PPTX_BASE_W/deck.aspect);
@@ -1424,6 +1437,7 @@ ${text}`;
   }
   function scalePptx(){ const {w,h} = fit(deck.aspect); deck.frame.style.width=w+'px'; deck.frame.style.height=h+'px'; deck.box.style.transform=`scale(${w/PPTX_BASE_W})`; requestAnimationFrame(fitContent); }
   async function renderPptx(){
+    toast('提示：.pptx 是網頁自行重繪，字型、項目符號、背景花紋可能與 PowerPoint 不同；要完全一樣請在 PowerPoint 另存成 PDF 再載入');
     if (!deck.prev){
       const probe = window.pptxPreview.init(document.createElement('div'), {width:960,height:540,mode:'slide'});
       const p = await probe.load(deck.buf.slice(0)); deck.aspect = (p && p.width && p.height) ? p.width/p.height : 16/9; try{probe.destroy()}catch(e){}
