@@ -847,21 +847,38 @@ ${text}`;
   // ---------- audio recording (MediaRecorder, runs from first 開始收音 until 本課堂結束) ----------
   let media = null, mr = null, chunks = [], recStart = 0, recTimer = null, audioExt = 'webm';
   let audioFromStream = false;
+  // 錄音匯流排：網頁／會議／影片的聲音先接到這裡再錄，換來源或擷取中斷時錄音檔不會斷，接續寫在同一個檔
+  let recAC = null, recBus = null, recSrc = null;
+  document.addEventListener('pointerdown', () => { try { if (!recAC) recAC = new (window.AudioContext || window.webkitAudioContext)(); else if (recAC.state === 'suspended') recAC.resume(); } catch(_){} }, true);
+  function busAttach(stream){
+    if (!recAC) recAC = new (window.AudioContext || window.webkitAudioContext)();
+    recAC.resume().catch(() => {});
+    if (!recBus) recBus = recAC.createMediaStreamDestination();
+    try { recSrc && recSrc.disconnect(); } catch(_){}
+    recSrc = stream.getAudioTracks().length ? recAC.createMediaStreamSource(stream) : null;
+    recSrc && recSrc.connect(recBus);
+    return recBus.stream.getAudioTracks();
+  }
   async function startAudio(stream){
-    if (mr && mr.state !== 'inactive') return;
+    if (mr && mr.state !== 'inactive'){
+      // 錄音進行中換了來源（重新擷取、換分頁）：把新聲音接到同一條錄音，不另開新檔
+      if (stream && audioFromStream && recBus){ const old = media; media = stream; busAttach(stream); old && old !== stream && old.getTracks().forEach(t => t.stop()); }
+      return;
+    }
     audioFromStream = !!stream;
     try {
       media = stream || await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:true}});
+      const recAudio = stream ? busAttach(stream) : media.getAudioTracks();
       const cs = recModeNow === 'cam' && camReady ? await camReady : null;
       if (cs && cs.getVideoTracks().length && window.MediaRecorder){
         // webcam 錄影：畫面＝選定的攝影機，聲音＝麥克風／會議
-        const recStream = new MediaStream([...cs.getVideoTracks(), ...media.getAudioTracks()]);
+        const recStream = new MediaStream([...cs.getVideoTracks(), ...recAudio]);
         const vtype = ['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
         audioExt = vtype.includes('mp4') ? 'mp4' : 'webm';
         mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:VQ[LS('lt_vq') || 'std'].bps, audioBitsPerSecond:64000, videoKeyFrameIntervalDuration:2000} : undefined);
       } else if ((recModeNow === 'page' || (audioFromStream && !meetFromMic && $('recSel').value === 'video')) && window.MediaRecorder){
         // 錄影：畫面＝這個翻譯頁（含左邊頁框與字幕），聲音＝講者／會議
-        const recStream = new MediaStream([pageCanvasTrack(), ...media.getAudioTracks()]);
+        const recStream = new MediaStream([pageCanvasTrack(), ...recAudio]);
         const vtype = ['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
         audioExt = vtype.includes('mp4') ? 'mp4' : 'webm';
         mr = new MediaRecorder(recStream, vtype ? {mimeType:vtype, videoBitsPerSecond:1200000, audioBitsPerSecond:64000, videoKeyFrameIntervalDuration:2000} : undefined);
@@ -869,7 +886,7 @@ ${text}`;
       } else {
       const type = ['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
       audioExt = type.includes('mp4') ? 'm4a' : 'webm';
-      mr = new MediaRecorder(media, type ? {mimeType:type, audioBitsPerSecond:48000} : undefined);
+      mr = new MediaRecorder(new MediaStream(recAudio), type ? {mimeType:type, audioBitsPerSecond:48000} : undefined);
       }
       chunks = []; mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
       recActive = 0; recRun = Date.now(); mr.onpause = () => { recActive += Date.now() - recRun; recRun = 0; }; mr.onresume = () => { recRun = Date.now(); };
@@ -1023,7 +1040,7 @@ ${text}`;
       if (!mr || mr.state === 'inactive'){ res(null); return; }
       mr.onstop = async () => { if (recRun) recActive += Date.now() - recRun; recRun = 0; let b = new Blob(chunks, {type: mr.mimeType || 'audio/webm'});
         // 補上影片長度，存下來的檔才能拖曳進度條、快轉
-        if (LS('lt_recfix') !== 'raw' && /webm/.test(b.type) && window.ysFixWebmDuration && recActive > 0){ try { setSt('整理錄影檔中…'); const raw = b; b = await ysFixWebmDuration(b, recActive, {logger:false}); b = await unknownSizes(b); if (!(await webmLooksOk(b))) b = raw; } catch(e){} } media && media.getTracks().forEach(t => t.stop()); stopPageCapture(); stopCam(); mr = null; media = null; res(b); };
+        if (LS('lt_recfix') !== 'raw' && /webm/.test(b.type) && window.ysFixWebmDuration && recActive > 0){ try { setSt('整理錄影檔中…'); const raw = b; b = await ysFixWebmDuration(b, recActive, {logger:false}); b = await unknownSizes(b); if (!(await webmLooksOk(b))) b = raw; } catch(e){} } media && media.getTracks().forEach(t => t.stop()); try { recSrc && recSrc.disconnect(); } catch(_){} recSrc = null; stopPageCapture(); stopCam(); mr = null; media = null; res(b); };
       mr.stop();
     });
   }
@@ -1258,8 +1275,11 @@ ${text}`;
     }
     meetStream = st; meetOn = true; meetThisTab = !!opts.thisTab; updMeet();
     if (!opts.stream && !opts.thisTab && st.getVideoTracks().length) showMeetVideo(st);
-    st.getVideoTracks().forEach(t => t.onended = stopMeeting);
-    st.getAudioTracks()[0].onended = stopMeeting;
+    const lost = () => { if (meetStream !== st) return; stopMeeting();
+      setSt('⚠ 擷取中斷了：按「🖥 網頁／視窗」重新選擇來源，錄音會接在同一個檔案', true);
+      toast('擷取中斷（可能按到 Chrome 的「停止分享」，或會議分頁被關掉）。重新選來源即可，錄音不會分成兩個檔'); };
+    st.getVideoTracks().forEach(t => t.onended = lost);
+    st.getAudioTracks()[0].onended = lost;
     getTranslator().catch(() => {});                                            // 預先準備本機翻譯模型（即時預覽用）
     tsrGot = 0; tsrLoud = 0; tsrFails = 0; tsrNoLocal = false;
     const tabTrack = !meetFromMic && wantTabSR() ? st.getAudioTracks()[0].clone() : null;
@@ -1312,8 +1332,9 @@ ${text}`;
   }
   function stopMeeting(){
     if (!meetOn) return;
-    if (vid && vid.kind === 'meet') setTimeout(() => closeVideo(), 0);
+    const meetVid = vid && vid.kind === 'meet';
     meetOn = false; clearInterval(meetTick); stopTabSR();
+    if (meetVid) closeVideo(true);                  // 立即關掉左邊的會議畫面（不要延後，否則會誤關接著開始的新擷取）
     try { meetNode && meetNode.disconnect(); meetCtx && meetCtx.close(); } catch(e){}
     if (!meetStream || !meetStream.__fromVideo) meetStream && meetStream.getTracks().forEach(t => t.stop());
     meetStream = null; meetNode = null; meetCtx = null;
@@ -1326,7 +1347,20 @@ ${text}`;
     const capOn = meetOn && !meetFromMic;
     setTimeout(syncRecBtns, 0);
     $('meetBtn').classList.toggle('on', capOn); $('meetBtn').textContent = capOn ? '⏹ 停止擷取' : '🖥 網頁／視窗'; $('meetBtn').style.background = capOn ? 'var(--warn)' : ''; };
-  $('meetBtn').onclick = () => (meetOn && !meetFromMic) ? stopMeeting() : startMeeting();
+  // 擷取中再按一次：可以「換一個來源」（錄音接續）或「停止擷取」
+  $('meetBtn').onclick = () => {
+    if (!(meetOn && !meetFromMic)) return startMeeting();
+    const old = $('srcMenu'); if (old){ old.remove(); return; }
+    const m = document.createElement('div'); m.id = 'srcMenu';
+    const b = $('meetBtn').getBoundingClientRect();
+    m.style.cssText = `position:fixed;left:${Math.round(b.left)}px;top:${Math.round(b.bottom + 6)}px;z-index:40;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:6px;box-shadow:0 6px 20px #0008`;
+    m.innerHTML = '<button data-a="swap">🔁 換一個來源（重新選分頁／視窗，錄音接續）</button><button data-a="stop">⏹ 停止擷取</button>';
+    m.onclick = e => { const a = e.target.dataset.a; if (!a) return; m.remove();
+      if (a === 'stop') stopMeeting();
+      else { stopMeeting(); startMeeting(); } };
+    document.body.appendChild(m);
+    setTimeout(() => document.addEventListener('click', function off(e){ if (!m.contains(e.target) && e.target !== $('meetBtn')){ m.remove(); } document.removeEventListener('click', off); }), 0);
+  };
 
   $('typeIn').onkeydown = e => { if (e.key==='Enter'){ const v = e.target.value.trim(); if (v) addFinal(/[.?!。？！]$/.test(v) ? v : v + '.'); e.target.value=''; } };
 
